@@ -1,7 +1,7 @@
 package me.ichun.mods.morph.api.mob.trait.ability;
 
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 public class SlowFallAbility extends Ability<SlowFallAbility>
 {
@@ -25,9 +25,9 @@ public class SlowFallAbility extends Ability<SlowFallAbility>
     @Override
     public void tick(float strength)
     {
-        if(!player.isSneaking())
+        if(!player.isShiftKeyDown())
         {
-            setMotion(velocityMultiplier, strength);
+            setDeltaMovement(velocityMultiplier, strength);
             if(resetFallDistance != null && resetFallDistance)
             {
                 setFallDistance(strength);
@@ -38,10 +38,10 @@ public class SlowFallAbility extends Ability<SlowFallAbility>
     @Override
     public void transitionalTick(SlowFallAbility prevTrait, float transitionProgress)
     {
-        if(!player.isSneaking())
+        if(!player.isShiftKeyDown())
         {
-            double velo = MathHelper.lerp(transitionProgress, prevTrait.velocityMultiplier != null ? prevTrait.velocityMultiplier : 0.6D, velocityMultiplier);
-            setMotion(velo, 1F);
+            double velo = Mth.lerp(transitionProgress, prevTrait.velocityMultiplier != null ? prevTrait.velocityMultiplier : 0.6D, velocityMultiplier);
+            setDeltaMovement(velo, 1F);
             if(!(prevTrait.resetFallDistance != null && prevTrait.resetFallDistance) && resetFallDistance != null && resetFallDistance)
             {
                 setFallDistance(transitionProgress);
@@ -57,12 +57,12 @@ public class SlowFallAbility extends Ability<SlowFallAbility>
         }
     }
 
-    private void setMotion(double veloMulti, float strength)
+    private void setDeltaMovement(double veloMulti, float strength)
     {
-        Vector3d motion = player.getMotion();
-        if(!player.isOnGround() && motion.y < 0.0D)
+        Vec3 motion = player.getDeltaMovement();
+        if(!player.onGround() && motion.y < 0.0D)
         {
-            player.setMotion(motion.mul(1D, 1D + ((veloMulti - 1D) * strength), 1D));
+            player.setDeltaMovement(motion.multiply(1D, 1D + ((veloMulti - 1D) * strength), 1D));
         }
     }
 

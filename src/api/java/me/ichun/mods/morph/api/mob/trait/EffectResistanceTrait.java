@@ -1,9 +1,9 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.potion.Effect;
-import net.minecraft.potion.EffectInstance;
-import net.minecraft.util.ResourceLocation;
-import net.minecraftforge.event.entity.living.PotionEvent;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -13,7 +13,7 @@ public class EffectResistanceTrait extends Trait<EffectResistanceTrait>
 {
     public String effectId;
 
-    public transient Effect effectObj;
+    public transient MobEffect effectObj;
     public transient float lastStrength = 0F;
 
     public EffectResistanceTrait()
@@ -33,7 +33,7 @@ public class EffectResistanceTrait extends Trait<EffectResistanceTrait>
             else
             {
                 ResourceLocation effectRL = new ResourceLocation(effectId);
-                Effect theEffect = ForgeRegistries.POTIONS.getValue(effectRL);
+                MobEffect theEffect = ForgeRegistries.MOB_EFFECTS.getValue(effectRL);
                 if(theEffect != null)
                 {
                     effectObj = theEffect;
@@ -52,17 +52,17 @@ public class EffectResistanceTrait extends Trait<EffectResistanceTrait>
         {
             if(effectId.equals("*")) //immune to all effects
             {
-                for(EffectInstance effect : player.getActivePotionEffects())
+                for(MobEffectInstance effect : player.getActiveEffects())
                 {
-                    player.removePotionEffect(effect.getPotion());
+                    player.removeEffect(effect.getEffect());
                 }
             }
             else
             {
-                EffectInstance potion = player.getActivePotionEffect(effectObj);
+                MobEffectInstance potion = player.getEffect(effectObj);
                 if(potion != null)
                 {
-                    player.removePotionEffect(effectObj);
+                    player.removeEffect(effectObj);
                 }
             }
         }
@@ -87,9 +87,9 @@ public class EffectResistanceTrait extends Trait<EffectResistanceTrait>
     }
 
     @SubscribeEvent
-    public void onPotionApplicable(PotionEvent.PotionApplicableEvent event)
+    public void onPotionApplicable(MobEffectEvent.Applicable event)
     {
-        if(lastStrength == 1F && event.getEntityLiving() == player && (effectId != null && effectId.equals("*") || event.getPotionEffect().getPotion() == effectObj))
+        if(lastStrength == 1F && event.getEntity() == player && (effectId != null && effectId.equals("*") || event.getEffectInstance().getEffect() == effectObj))
         {
             event.setResult(Event.Result.DENY);
         }

@@ -3,9 +3,9 @@ package me.ichun.mods.morph.api.mob.nbt;
 import com.mojang.brigadier.StringReader;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import me.ichun.mods.morph.api.MorphApi;
-import net.minecraft.nbt.CompoundNBT;
-import net.minecraft.nbt.INBT;
-import net.minecraft.nbt.JsonToNBT;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.nbt.Tag;
+import net.minecraft.nbt.TagParser;
 import net.minecraftforge.fml.ModList;
 
 import javax.annotation.Nonnull;
@@ -85,14 +85,14 @@ public class NbtModifier
         }
     }
 
-    public void apply(CompoundNBT tag) //This is the parent function. This calls all its passed modifiers
+    public void apply(CompoundTag tag) //This is the parent function. This calls all its passed modifiers
     {
         //Collect all the keys we want to keep with this tag
         HashSet<String> keysKept = new HashSet<>(toKeep);
         keysKept.addAll(keyToModifier.keySet());
 
         //Check the keys the tags have, if we don't have it in our set, remove it.
-        HashSet<String> tagKeys = new HashSet<>(tag.keySet());
+        HashSet<String> tagKeys = new HashSet<>(tag.getAllKeys());
         for(String s : tagKeys)
         {
             if(!keysKept.contains(s))
@@ -115,7 +115,7 @@ public class NbtModifier
         public ArrayList<Modifier> nestedModifiers;
         public String value;
 
-        public transient INBT nbtValue;
+        public transient Tag nbtValue;
 
         public Modifier copy()
         {
@@ -154,8 +154,8 @@ public class NbtModifier
 
             if(value != null)
             {
-                //Taken from JsonToNBT
-                JsonToNBT jsonToNBT = new JsonToNBT(new StringReader(value));
+                //Taken from TagParser
+                TagParser jsonToNBT = new TagParser(new StringReader(value));
                 try
                 {
                     nbtValue = jsonToNBT.readValue();
@@ -171,7 +171,7 @@ public class NbtModifier
             return true;
         }
 
-        public void apply(CompoundNBT tag)
+        public void apply(CompoundTag tag)
         {
             //We're told the keep command, handle the keep and return, do nothing more.
             if(keep != null)
@@ -179,16 +179,16 @@ public class NbtModifier
                 //If the modifier is told *NOT* to keep, we strip it
                 if(!keep)
                 {
-                    tag.tagMap.remove(key);
+                    tag.remove(key);
                 }
                 return;
             }
 
             //We have nested modifiers. Check if this is a Compound Tag and strip the rest.
-            if(nestedModifiers != null && !nestedModifiers.isEmpty() && tag.tagMap.get(key) instanceof CompoundNBT)
+            if(nestedModifiers != null && !nestedModifiers.isEmpty() && tag.get(key) instanceof CompoundTag)
             {
                 HashSet<String> keep = new HashSet<>();
-                CompoundNBT compoundNBT = (CompoundNBT)tag.tagMap.get(key);
+                CompoundTag compoundNBT = (CompoundTag)tag.get(key);
                 for(Modifier nestedModifier : nestedModifiers)
                 {
                     keep.add(nestedModifier.key); //add this key to the ones we wanna keep since we're modifying this
@@ -196,7 +196,7 @@ public class NbtModifier
                 }
 
                 //Check the keys the tags have, if we don't have it in our set, remove it.
-                HashSet<String> tagKeys = new HashSet<>(compoundNBT.keySet());
+                HashSet<String> tagKeys = new HashSet<>(compoundNBT.getAllKeys());
                 for(String s : tagKeys)
                 {
                     if(!keep.contains(s))
@@ -209,15 +209,15 @@ public class NbtModifier
             //We're modifying the value, do it.
             if(nbtValue != null)
             {
-                INBT ori = tag.tagMap.get(key);
+                Tag ori = tag.get(key);
 
                 if(ori != null && ori.getType() != nbtValue.getType())
                 {
-                    MorphApi.getLogger().error("Error applying Modifier key {} of value {}. Incompatible INBT type of {} against {}.", key, value, nbtValue.getType(), ori.getType());
+                    MorphApi.getLogger().error("Error applying Modifier key {} of value {}. Incompatible Tag type of {} against {}.", key, value, nbtValue.getType(), ori.getType());
                     return;
                 }
 
-                tag.tagMap.put(key, nbtValue.copy());
+                tag.put(key, nbtValue.copy());
             }
         }
 

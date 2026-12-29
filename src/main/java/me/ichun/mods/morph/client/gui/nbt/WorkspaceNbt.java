@@ -1,14 +1,13 @@
 package me.ichun.mods.morph.client.gui.nbt;
 
-import com.mojang.blaze3d.matrix.MatrixStack;
-import com.mojang.blaze3d.systems.RenderSystem;
 import me.ichun.mods.ichunutil.client.gui.bns.Workspace;
-import me.ichun.mods.ichunutil.client.gui.bns.window.constraint.Constraint;
+import me.ichun.mods.ichunutil.client.gui.bns.constraint.Constraint;
 import me.ichun.mods.morph.client.gui.nbt.window.WindowNbt;
 import me.ichun.mods.morph.common.Morph;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.util.text.TranslationTextComponent;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.network.chat.Component;
 
 public class WorkspaceNbt extends Workspace
 {
@@ -19,7 +18,8 @@ public class WorkspaceNbt extends Workspace
 
     public WorkspaceNbt(Screen lastScreen, LivingEntity target)
     {
-        super(lastScreen, new TranslationTextComponent("morph.gui.workspace.nbt.title"), Morph.configClient.guiMinecraftStyle);
+        super(lastScreen, Component.translatable("morph.gui.workspace.nbt.title"));
+        setMinecraftStyle(Morph.configClient.guiMinecraftStyle);
 
         this.target = target;
 
@@ -36,19 +36,8 @@ public class WorkspaceNbt extends Workspace
     }
 
     @Override
-    public void renderBackground(MatrixStack stack)
+    public void renderBackground(GuiGraphics graphics)
     {
-        this.renderBackground(stack, 0);
-
-        RenderSystem.pushMatrix();
-
-        RenderSystem.enableBlend();
-        RenderSystem.defaultBlendFunc();
-    }
-
-    @Override
-    public void resetBackground()
-    {
-        RenderSystem.popMatrix();
+        super.renderBackground(graphics);
     }
 }

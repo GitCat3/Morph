@@ -1,24 +1,20 @@
 package me.ichun.mods.morph.common.morph.save;
 
-import net.minecraft.nbt.CompoundNBT;
-import net.minecraft.world.storage.WorldSavedData;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.world.level.saveddata.SavedData;
 
 import java.util.HashMap;
 import java.util.Map;
 import java.util.UUID;
 
-public class MorphSavedData extends WorldSavedData
+public class MorphSavedData extends SavedData
 {
     public static final String ID = "morph_save";
     public HashMap<UUID, PlayerMorphData> playerMorphs = new HashMap<>();
 
-    public MorphSavedData()
-    {
-        super(ID);
-    }
+    public MorphSavedData(){}
 
-    @Override
-    public void read(CompoundNBT tag)
+    public void read(CompoundTag tag)
     {
         playerMorphs.clear();
 
@@ -32,15 +28,22 @@ public class MorphSavedData extends WorldSavedData
         }
     }
 
+    public static MorphSavedData load(CompoundTag tag)
+    {
+        MorphSavedData data = new MorphSavedData();
+        data.read(tag);
+        return data;
+    }
+
     @Override
-    public CompoundNBT write(CompoundNBT tag)
+    public CompoundTag save(CompoundTag tag)
     {
         tag.putInt("count", playerMorphs.size());
 
         int i = 0;
         for(Map.Entry<UUID, PlayerMorphData> entry : playerMorphs.entrySet())
         {
-            tag.put("morph_" + i, entry.getValue().write(new CompoundNBT()));
+            tag.put("morph_" + i, entry.getValue().write(new CompoundTag()));
             i++;
         }
 

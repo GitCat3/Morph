@@ -2,11 +2,11 @@ package me.ichun.mods.morph.api.mob.trait;
 
 import me.ichun.mods.morph.api.MorphApi;
 import me.ichun.mods.morph.api.morph.MorphInfo;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.item.BoatEntity;
-import net.minecraft.inventory.EquipmentSlotType;
-import net.minecraft.item.ItemStack;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.vehicle.Boat;
+import net.minecraft.world.entity.EquipmentSlot;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.core.BlockPos;
 
 public class SunburnTrait extends Trait<SunburnTrait>
 {
@@ -24,13 +24,13 @@ public class SunburnTrait extends Trait<SunburnTrait>
         {
             boolean shouldBurn = true;
 
-            ItemStack itemstack = player.getItemStackFromSlot(EquipmentSlotType.HEAD);
+            ItemStack itemstack = player.getItemBySlot(EquipmentSlot.HEAD);
             if (!itemstack.isEmpty()) {
-                if (itemstack.isDamageable()) {
-                    itemstack.setDamage(itemstack.getDamage() + player.getRNG().nextInt(2));
-                    if (itemstack.getDamage() >= itemstack.getMaxDamage()) {
-                        player.sendBreakAnimation(EquipmentSlotType.HEAD);
-                        player.setItemStackToSlot(EquipmentSlotType.HEAD, ItemStack.EMPTY);
+                if (itemstack.isDamageableItem()) {
+                    itemstack.setDamageValue(itemstack.getDamageValue() + player.getRandom().nextInt(2));
+                    if (itemstack.getDamageValue() >= itemstack.getMaxDamage()) {
+                        player.broadcastBreakEvent(EquipmentSlot.HEAD);
+                        player.setItemSlot(EquipmentSlot.HEAD, ItemStack.EMPTY);
                     }
                 }
 
@@ -39,7 +39,7 @@ public class SunburnTrait extends Trait<SunburnTrait>
 
             if (shouldBurn)
             {
-                player.setFire(8);
+                player.setSecondsOnFire(8);
             }
         }
     }
@@ -50,17 +50,21 @@ public class SunburnTrait extends Trait<SunburnTrait>
         {
             MorphInfo morphInfo = MorphApi.getApiImpl().getMorphInfo(player);
             LivingEntity morphEntity = morphInfo.getActiveMorphEntity();
-            return morphEntity != null && morphEntity.isChild();
+            return morphEntity != null && morphEntity.isBaby();
         }
         return true;
     }
 
-    public boolean isPlayerInDaylight() //taken from MobEntity.isInDaylight()
+    public boolean isPlayerInDaylight() //taken from Mob.isInDaylight()
     {
-        if (player.world.isDaytime() && !player.world.isRemote) {
-            float f = player.getBrightness();
-            BlockPos blockpos = player.getRidingEntity() instanceof BoatEntity ? (new BlockPos(player.getPosX(), (double)Math.round(player.getPosY()), player.getPosZ())).up() : new BlockPos(player.getPosX(), (double)Math.round(player.getPosY()), player.getPosZ());
-            if (f > 0.5F && player.getRNG().nextFloat() * 30.0F < (f - 0.4F) * 2.0F && player.world.canSeeSky(blockpos)) {
+        if (player.level().isDay() && !player.level().isClientSide) {
+            BlockPos blockpos = BlockPos.containing(player.getX(), Math.round(player.getY()), player.getZ());
+            if(player.getVehicle() instanceof Boat)
+            {
+                blockpos = blockpos.above();
+            }
+            float f = player.getLightLevelDependentMagicValue();
+            if (f > 0.5F && player.getRandom().nextFloat() * 30.0F < (f - 0.4F) * 2.0F && player.level().canSeeSky(blockpos)) {
                 return true;
             }
         }

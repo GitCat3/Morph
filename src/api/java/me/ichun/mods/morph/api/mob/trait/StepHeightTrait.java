@@ -1,6 +1,6 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.util.math.MathHelper;
+import net.minecraft.util.Mth;
 
 public class StepHeightTrait extends Trait<StepHeightTrait>
 {
@@ -14,7 +14,7 @@ public class StepHeightTrait extends Trait<StepHeightTrait>
     @Override
     public void removeHooks()
     {
-        player.stepHeight = 0.6F; //return to default, next trait will handle it... hopefully.
+        player.setMaxUpStep(0.6F); //return to default, next trait will handle it... hopefully.
     }
 
     @Override
@@ -31,13 +31,13 @@ public class StepHeightTrait extends Trait<StepHeightTrait>
     {
         if(prevTrait.amount != null && amount != null)
         {
-            setStepHeight(MathHelper.lerp(transitionProgress, prevTrait.amount, amount));
+            setStepHeight(Mth.lerp(transitionProgress, prevTrait.amount, amount));
         }
     }
 
     private void setStepHeight(double amount)
     {
-        player.stepHeight = (float)amount; //Step heights below the default of 0.6 are allowed
+        player.setMaxUpStep((float)amount); //Step heights below the default of 0.6 are allowed
     }
 
     @Override

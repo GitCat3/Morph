@@ -1,6 +1,6 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.util.DamageSource;
+import net.minecraft.world.damagesource.DamageSource;
 
 public class WaterSensitivityTrait extends Trait<WaterSensitivityTrait>
 {
@@ -12,9 +12,9 @@ public class WaterSensitivityTrait extends Trait<WaterSensitivityTrait>
     @Override
     public void tick(float strength)
     {
-        if(!player.world.isRemote && strength == 1F && player.isInWaterRainOrBubbleColumn())
+        if(!player.level().isClientSide && strength == 1F && player.isInWaterRainOrBubble())
         {
-            player.attackEntityFrom(DamageSource.DROWN, strength);
+            player.hurt(player.damageSources().drown(), strength);
         }
     }
 

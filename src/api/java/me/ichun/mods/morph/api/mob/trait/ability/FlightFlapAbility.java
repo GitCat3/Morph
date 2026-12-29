@@ -2,13 +2,11 @@ package me.ichun.mods.morph.api.mob.trait.ability;
 
 import me.ichun.mods.morph.api.mob.trait.Trait;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.player.AbstractClientPlayerEntity;
-import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.potion.Effects;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.math.BlockPos;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.core.BlockPos;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
@@ -48,23 +46,16 @@ public class FlightFlapAbility extends Ability<FlightFlapAbility>
     public void transitionalTick(FlightFlapAbility prevTrait, float transitionProgress)
     {
         flaps = prevTrait.flaps;
-        combinedTick(1F, MathHelper.lerp(transitionProgress, prevTrait.velocityAdded, velocityAdded));
+        combinedTick(1F, Mth.lerp(transitionProgress, prevTrait.velocityAdded, velocityAdded));
     }
 
     private void combinedTick(float strength, double velocityToAdd)
     {
-        if(player.world.isRemote)
+        if(player.level().isClientSide)
         {
             clientTick(strength, velocityToAdd);
         }
-        else
-        {
-            //To prevent the client from being kicked for "flying".
-            ServerPlayerEntity serverPlayer = (ServerPlayerEntity)player;
-            serverPlayer.connection.floatingTickCount = 0;
-        }
-
-        if(slowdownInWater != null && slowdownInWater && player.areEyesInFluid(FluidTags.WATER))
+        if(slowdownInWater != null && slowdownInWater && player.isEyeInFluid(FluidTags.WATER))
         {
             boolean hasSwim = false;
 
@@ -79,7 +70,7 @@ public class FlightFlapAbility extends Ability<FlightFlapAbility>
 
             if(!hasSwim)
             {
-                player.setMotion(player.getMotion().mul(1D + (0.65D - 1D) * strength, 1D + (0.2D - 1D) * strength, 1D + (0.65D - 1D) * strength));
+                player.setDeltaMovement(player.getDeltaMovement().multiply(1D + (0.65D - 1D) * strength, 1D + (0.2D - 1D) * strength, 1D + (0.65D - 1D) * strength));
             }
         }
 
@@ -89,44 +80,21 @@ public class FlightFlapAbility extends Ability<FlightFlapAbility>
     @OnlyIn(Dist.CLIENT)
     private void clientTick(float strength, double velocityToAdd)
     {
-        if(!keyHeld && Minecraft.getInstance().gameSettings.keyBindJump.isKeyDown()) //hit jump key
+        if(!keyHeld && Minecraft.getInstance().options.keyJump.isDown()) //hit jump key
         {
             boolean canFlap = (flapLimit == null || flaps < flapLimit) && !wasOnGround;
 
             //taken from LivingEntity.livingTick, onGround replaced with canFlap
-            if(!player.abilities.isFlying && canFlap)
+            if(!player.getAbilities().flying && canFlap)
             {
-                double d7;
-                if (player.isInLava()) {
-                    d7 = player.func_233571_b_(FluidTags.LAVA);
-                } else {
-                    d7 = player.func_233571_b_(FluidTags.WATER);
-                }
-
-                boolean flag = player.isInWater() && d7 > 0.0D;
-                double d8 = player.getFluidJumpHeight();
-                if (!flag || !(d7 > d8))
-                {
-                    if (!player.isInLava() || !(d7 > d8))
-                    {
-                        jump(strength, velocityToAdd);
-                    }
-                    else
-                    {
-                        player.setMotion(player.getMotion().add(0.0D, (double)0.04F * player.getAttribute(net.minecraftforge.common.ForgeMod.SWIM_SPEED.get()).getValue(), 0.0D));
-                    }
-                }
-                else
-                {
-                    player.setMotion(player.getMotion().add(0.0D, (double)0.04F * player.getAttribute(net.minecraftforge.common.ForgeMod.SWIM_SPEED.get()).getValue(), 0.0D));
-                }
+                jump(strength, player.isInWaterOrBubble() || player.isInLava() ? velocityToAdd * 0.45D : velocityToAdd);
             }
         }
-        keyHeld = Minecraft.getInstance().gameSettings.keyBindJump.isKeyDown();
-        wasOnGround = player.isOnGround();
+        keyHeld = Minecraft.getInstance().options.keyJump.isDown();
+        wasOnGround = player.onGround();
 
         //reset the flap count if the player is on the ground.
-        if(player.isOnGround())
+        if(player.onGround())
         {
             flaps = 0;
         }
@@ -136,28 +104,28 @@ public class FlightFlapAbility extends Ability<FlightFlapAbility>
     {
         //Mostly taken from entity.jump
         double d = velocityToAdd * getJumpFactor() * strength;
-        if(player.isPotionActive(Effects.JUMP_BOOST))
+        if(player.hasEffect(MobEffects.JUMP))
         {
-            d += 0.1D * (player.getActivePotionEffect(Effects.JUMP_BOOST).getAmplifier() + 1);
+            d += 0.1D * (player.getEffect(MobEffects.JUMP).getAmplifier() + 1);
         }
 
-        Vector3d motion = player.getMotion();
+        Vec3 motion = player.getDeltaMovement();
         if(resetVerticalVelocity != null && resetVerticalVelocity)
         {
-            player.setMotion(motion.x, d, motion.z);
+            player.setDeltaMovement(motion.x, d, motion.z);
         }
         else
         {
-            player.setMotion(motion.add(0D, d, 0D));
+            player.setDeltaMovement(motion.add(0D, d, 0D));
         }
 
-        player.isAirBorne = true;
+        player.hasImpulse = true;
         //we're intentionally not triggering the Forge event, we're not doing a fresh jump.
     }
 
     public float getJumpFactor() {
-        float f = player.world.getBlockState(player.getPosition()).getBlock().getJumpFactor();
-        float f1 = player.world.getBlockState(new BlockPos(player.getPosX(), player.getBoundingBox().minY - 0.5000001D, player.getPosZ())).getBlock().getJumpFactor();
+        float f = player.level().getBlockState(player.blockPosition()).getBlock().getJumpFactor();
+        float f1 = player.level().getBlockState(BlockPos.containing(player.getX(), player.getBoundingBox().minY - 0.5000001D, player.getZ())).getBlock().getJumpFactor();
         return (double)f == 1.0D ? f1 : f;
     }
 

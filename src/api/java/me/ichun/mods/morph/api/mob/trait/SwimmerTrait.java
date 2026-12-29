@@ -1,23 +1,15 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import com.mojang.blaze3d.platform.GlStateManager;
-import com.mojang.blaze3d.systems.RenderSystem;
-import net.minecraft.client.entity.player.ClientPlayerEntity;
-import net.minecraft.client.renderer.FogRenderer;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.ai.attributes.AttributeModifier;
-import net.minecraft.entity.ai.attributes.ModifiableAttributeInstance;
-import net.minecraft.fluid.FluidState;
-import net.minecraft.tags.FluidTags;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.world.biome.Biome;
+import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.world.entity.ai.attributes.AttributeInstance;
+import net.minecraft.util.Mth;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.EntityViewRenderEvent;
+import net.minecraftforge.client.event.ViewportEvent;
 import net.minecraftforge.common.ForgeMod;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
-import java.util.Random;
 import java.util.UUID;
 
 public class SwimmerTrait extends Trait<SwimmerTrait>
@@ -28,7 +20,6 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
     public Boolean doNotAffectFog;
 
     public transient float lastStrength = 0F;
-    public transient Random rand = new Random();
     public transient float lastSwimMul = 1F;
     public transient boolean doNotRemoveAttribute;
 
@@ -74,7 +65,7 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
 
         if(swimMultiplier != 0F)
         {
-            if(player.isInWaterOrBubbleColumn())
+            if(player.isInWaterOrBubble())
             {
                 setSwimAttribute(1F + ((swimMultiplier - 1F) * strength));
             }
@@ -82,7 +73,7 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
 
         if(landMultiplier != 0F)
         {
-            if(!player.isInWaterOrBubbleColumn() && player.isOnGround())
+            if(!player.isInWaterOrBubble() && player.onGround())
             {
                 multiplyMotion(1F + ((landMultiplier - 1F) * strength));
             }
@@ -94,19 +85,19 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
     {
         prevTrait.doNotRemoveAttribute = true;
 
-        float swimMul = MathHelper.lerp(transitionProgress, prevTrait.swimMultiplier, swimMultiplier);
+        float swimMul = Mth.lerp(transitionProgress, prevTrait.swimMultiplier, swimMultiplier);
         if(swimMul != 0F)
         {
-            if(player.isInWaterOrBubbleColumn())
+            if(player.isInWaterOrBubble())
             {
                 setSwimAttribute(swimMul);
             }
         }
 
-        float landMul = MathHelper.lerp(transitionProgress, prevTrait.landMultiplier, landMultiplier);
+        float landMul = Mth.lerp(transitionProgress, prevTrait.landMultiplier, landMultiplier);
         if(landMul != 0F)
         {
-            if(!player.isInWaterOrBubbleColumn() && player.isOnGround())
+            if(!player.isInWaterOrBubble() && player.onGround())
             {
                 multiplyMotion(landMul);
             }
@@ -115,27 +106,26 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
 
     public void setSwimAttribute(float mul)
     {
-        if(player.world.isRemote)
+        if(player.level().isClientSide)
         {
             return;
         }
 
-        final ModifiableAttributeInstance playerAttribute = player.getAttribute(ForgeMod.SWIM_SPEED.get());
+        final AttributeInstance playerAttribute = player.getAttribute(ForgeMod.SWIM_SPEED.get());
         if(playerAttribute != null)
         {
             if(lastSwimMul != mul)
             {
                 lastSwimMul = mul;
 
-                rand.setSeed(Math.abs("MorphAttr".hashCode() * 1231543 + "traitSwimmer".hashCode() * 268));
-                UUID uuid = MathHelper.getRandomUUID(rand);
+                UUID uuid = UUID.nameUUIDFromBytes("MorphAttr:traitSwimmer".getBytes(java.nio.charset.StandardCharsets.UTF_8));
 
                 //you can't reapply the same modifier, so lets remove it
-                playerAttribute.removePersistentModifier(uuid);
+                playerAttribute.removePermanentModifier(uuid);
 
                 if(mul != 1F)
                 {
-                    playerAttribute.applyPersistentModifier(new AttributeModifier(uuid, "MorphAttributeModifier:traitSwimmer", mul, AttributeModifier.Operation.MULTIPLY_TOTAL));
+                    playerAttribute.addPermanentModifier(new AttributeModifier(uuid, "MorphAttributeModifier:traitSwimmer", mul, AttributeModifier.Operation.MULTIPLY_TOTAL));
                 }
             }
         }
@@ -143,7 +133,7 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
 
     public void multiplyMotion(float mul)
     {
-        player.setMotion(player.getMotion().mul(mul, mul, mul));
+        player.setDeltaMovement(player.getDeltaMovement().multiply(mul, mul, mul));
     }
 
     @Override
@@ -168,70 +158,35 @@ public class SwimmerTrait extends Trait<SwimmerTrait>
 
     @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
-    public void onFogDensity(EntityViewRenderEvent.FogDensity event)
+    public void onRenderFog(ViewportEvent.RenderFog event)
     {
-        if(event.getInfo().getRenderViewEntity() == player)
+        if(event.getCamera().getEntity() == player)
         {
-            FluidState fluidstate = event.getInfo().getFluidState();
-            Entity entity = event.getInfo().getRenderViewEntity();
-
-            //Taken from FogRenderer.setupFog
-
-            //If the camera view is in water
-            if (fluidstate.isTagged(FluidTags.WATER))
+            net.minecraft.world.level.material.FogType fluid = event.getCamera().getFluidInCamera();
+            if(fluid == net.minecraft.world.level.material.FogType.WATER)
             {
-                float fogDensity = 0.05F;
-
-                if (entity instanceof ClientPlayerEntity) {
-                    ClientPlayerEntity clientplayerentity = (ClientPlayerEntity)entity;
-                    fogDensity -= clientplayerentity.getWaterBrightness() * clientplayerentity.getWaterBrightness() * 0.03F;
-                    Biome biome = clientplayerentity.world.getBiome(clientplayerentity.getPosition());
-                    if (biome.getCategory() == Biome.Category.SWAMP) {
-                        fogDensity += 0.005F;
-                    }
+                float farPlane = event.getFarPlaneDistance();
+                if(player instanceof LocalPlayer localPlayer)
+                {
+                    farPlane += localPlayer.getWaterVision() * 96.0F;
                 }
-
-                fogDensity *= 1F + (-0.5F * lastStrength);
-
-                event.setDensity(fogDensity);
-                RenderSystem.fogMode(GlStateManager.FogMode.EXP2);
-
-                event.setCanceled(true);
+                event.setFarPlaneDistance(farPlane * (1F + 0.5F * lastStrength));
             }
-            else if(landMultiplier < 1F && !fluidstate.isTagged(FluidTags.LAVA)) //if there is a <1 land multiplier and you are on land
+            else if(landMultiplier < 1F && fluid != net.minecraft.world.level.material.FogType.LAVA)
             {
-                float farPlaneDistance = event.getType() == FogRenderer.FogType.FOG_SKY ? event.getRenderer().getFarPlaneDistance() : Math.max(event.getRenderer().getFarPlaneDistance() - 16.0F, 32.0F);
-                float f1 = MathHelper.lerp(lastStrength, farPlaneDistance, 5.0F);
-                float f2;
-                float f3;
-                if (event.getType() == FogRenderer.FogType.FOG_SKY) {
-                    f2 = 0.0F;
-                    f3 = f1 * 0.8F;
-                } else {
-                    f2 = f1 * 0.25F;
-                    f3 = f1;
-                }
-
-                RenderSystem.fogStart(f2);
-                RenderSystem.fogEnd(f3);
-                RenderSystem.fogMode(GlStateManager.FogMode.LINEAR);
-                RenderSystem.setupNvFogDistance();
-                net.minecraftforge.client.ForgeHooksClient.onFogRender(event.getType(), event.getInfo(), (float)event.getRenderPartialTicks(), f3);
-
-                event.setDensity(0F);
-                event.setCanceled(true);
+                float farPlane = event.getFarPlaneDistance();
+                event.setFarPlaneDistance(Mth.lerp(lastStrength, farPlane, Math.max(farPlane - 16.0F, 32.0F) * landMultiplier));
             }
         }
     }
 
     @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
-    public void onFogColor(EntityViewRenderEvent.FogColors event)
+    public void onFogColor(ViewportEvent.ComputeFogColor event)
     {
-        if(event.getInfo().getRenderViewEntity() == player)
+        if(event.getCamera().getEntity() == player)
         {
-            FluidState fluidstate = event.getInfo().getFluidState();
-            if (fluidstate.isTagged(FluidTags.WATER))
+            if(event.getCamera().getFluidInCamera() == net.minecraft.world.level.material.FogType.WATER)
             {
                 float multi = 1F + 4F * lastStrength;
                 event.setRed(event.getRed() * multi);

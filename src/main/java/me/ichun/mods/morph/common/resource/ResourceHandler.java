@@ -4,11 +4,11 @@ import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import me.ichun.mods.ichunutil.common.util.IOUtil;
 import me.ichun.mods.morph.api.mob.trait.Trait;
-import me.ichun.mods.morph.client.render.hand.HandHandler;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.mob.MobDataHandler;
 import me.ichun.mods.morph.common.mob.TraitHandler;
 import me.ichun.mods.morph.common.morph.nbt.NbtHandler;
+import me.ichun.mods.morph.client.render.hand.HandHandler;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.fml.DistExecutor;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -77,13 +77,10 @@ public class ResourceHandler
         //This data is reliant on Class names.
         NbtHandler.loadNbtModifiers();
 
-        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> HandHandler::loadHandInfos); //load the hand infos. Only required on the client
-
         //This data rely on entity type resource location
         MobDataHandler.loadMobData();
 
-        //                loadBiomassUpgrades(); //TODO propagate the upgrades to the players if there are players connected
-        //TODO just load up the biomass upgrades when server starts. sync with client.
+        DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> HandHandler::loadHandInfos);
     }
 
     public static Path getMorphDir()

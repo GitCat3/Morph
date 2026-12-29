@@ -3,11 +3,11 @@ package me.ichun.mods.morph.common.packet;
 import me.ichun.mods.ichunutil.common.network.AbstractPacket;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.morph.MorphHandler;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.CompoundNBT;
-import net.minecraft.network.PacketBuffer;
-import net.minecraftforge.fml.network.NetworkEvent;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 
+import java.util.Optional;
 import java.util.UUID;
 
 public class PacketRequestMorphInfo extends AbstractPacket
@@ -22,25 +22,29 @@ public class PacketRequestMorphInfo extends AbstractPacket
     }
 
     @Override
-    public void writeTo(PacketBuffer buf)
+    public void writeTo(FriendlyByteBuf buf)
     {
-        buf.writeUniqueId(playerId);
+        buf.writeUUID(playerId);
     }
 
     @Override
-    public void readFrom(PacketBuffer buf)
+    public void readFrom(FriendlyByteBuf buf)
     {
-        playerId = buf.readUniqueId();
+        playerId = buf.readUUID();
     }
 
     @Override
-    public void process(NetworkEvent.Context context)
+    public Optional<Runnable> process(Player sender)
     {
-        context.enqueueWork(() -> {
-            PlayerEntity player = context.getSender().getServerWorld().getPlayerByUuid(playerId);
-            if(player != null && !player.removed)
+        if(!(sender instanceof net.minecraft.server.level.ServerPlayer serverPlayer))
+        {
+            return Optional.empty();
+        }
+        return Optional.of(() -> {
+            Player player = serverPlayer.serverLevel().getPlayerByUUID(playerId);
+            if(player != null && !player.isRemoved())
             {
-                Morph.channel.sendTo(new PacketMorphInfo(player.getEntityId(), MorphHandler.INSTANCE.getMorphInfo(player).write(new CompoundNBT())), context.getSender());
+                Morph.channel.sendTo(new PacketMorphInfo(player.getId(), MorphHandler.INSTANCE.getMorphInfo(player).write(new CompoundTag())), serverPlayer);
             }
         });
     }

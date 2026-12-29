@@ -1,7 +1,7 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.entity.MobEntity;
-import net.minecraftforge.event.entity.living.LivingSetAttackTargetEvent;
+import net.minecraft.world.entity.Mob;
+import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 public class HostileTrait extends Trait<HostileTrait>
@@ -27,12 +27,12 @@ public class HostileTrait extends Trait<HostileTrait>
     }
 
     @SubscribeEvent
-    public void onLivingSetTarget(LivingSetAttackTargetEvent event)
+    public void onLivingSetTarget(LivingChangeTargetEvent event)
     {
         //if the target is the player and it's not the revenge target/entity attacking it, cancel
-        if(lastStrength == 1F && event.getTarget() == player && event.getEntityLiving() instanceof MobEntity && !(event.getEntityLiving().getRevengeTarget() == player || event.getEntityLiving().getAttackingEntity() == player))
+        if(lastStrength == 1F && event.getNewTarget() == player && event.getEntity() instanceof Mob && !(event.getEntity().getLastHurtByMob() == player || event.getEntity().getLastHurtMob() == player))
         {
-            ((MobEntity)event.getEntityLiving()).setAttackTarget(null);
+            event.setNewTarget(null);
         }
     }
 }

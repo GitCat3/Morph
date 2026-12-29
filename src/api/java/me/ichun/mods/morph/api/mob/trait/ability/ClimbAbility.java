@@ -1,7 +1,7 @@
 package me.ichun.mods.morph.api.mob.trait.ability;
 
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
 
 public class ClimbAbility extends Ability<ClimbAbility>
 {
@@ -13,13 +13,13 @@ public class ClimbAbility extends Ability<ClimbAbility>
     @Override
     public void tick(float strength)
     {
-        if(player.collidedHorizontally)
+        if(player.horizontalCollision)
         {
-            Vector3d motion = player.getMotion();
-            double motionX = MathHelper.clamp(motion.x, -0.15F, 0.15F);
-            double motionZ = MathHelper.clamp(motion.z, -0.15F, 0.15F);
+            Vec3 motion = player.getDeltaMovement();
+            double motionX = Mth.clamp(motion.x, -0.15F, 0.15F);
+            double motionZ = Mth.clamp(motion.z, -0.15F, 0.15F);
             double motionY = motion.y;
-            if(player.isSneaking())
+            if(player.isShiftKeyDown())
             {
                 motionY -= motionY * strength;
             }
@@ -27,7 +27,7 @@ public class ClimbAbility extends Ability<ClimbAbility>
             {
                 motionY -= (motionY - 0.2D) * strength;
             }
-            player.setMotion(motionX, motionY, motionZ);
+            player.setDeltaMovement(motionX, motionY, motionZ);
 
             player.fallDistance -= player.fallDistance * strength;
         }

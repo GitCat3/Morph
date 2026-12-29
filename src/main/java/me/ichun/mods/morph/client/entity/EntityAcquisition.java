@@ -1,34 +1,34 @@
 package me.ichun.mods.morph.client.entity;
 
-import com.mojang.blaze3d.matrix.MatrixStack;
-import com.mojang.blaze3d.vertex.IVertexBuilder;
-import me.ichun.mods.ichunutil.client.render.RenderHelper;
-import me.ichun.mods.ichunutil.client.tracker.ClientEntityTracker;
-import me.ichun.mods.ichunutil.common.entity.util.EntityHelper;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import me.ichun.mods.morph.client.render.MorphRenderHandler;
 import me.ichun.mods.morph.common.Morph;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.model.ModelRenderer;
-import net.minecraft.client.settings.PointOfView;
-import net.minecraft.client.world.ClientWorld;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.nbt.CompoundNBT;
-import net.minecraft.network.IPacket;
-import net.minecraft.util.math.AxisAlignedBB;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Vector3d;
-import net.minecraft.util.math.vector.Vector3f;
-import net.minecraft.world.World;
+import net.minecraft.client.CameraType;
+import net.minecraft.client.multiplayer.ClientLevel;
+import net.minecraft.client.model.geom.ModelPart;
+import net.minecraft.core.Direction;
+import com.mojang.math.Axis;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.protocol.Packet;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.util.Mth;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Vector3f;
+import net.minecraft.world.level.Level;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.network.NetworkHooks;
+import net.minecraftforge.network.NetworkHooks;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
 import java.util.ArrayList;
+import java.util.EnumSet;
 
 @OnlyIn(Dist.CLIENT)
 public class EntityAcquisition extends Entity
@@ -47,12 +47,11 @@ public class EntityAcquisition extends Entity
 
     public MorphRenderHandler.ModelRendererCapture acquiredCapture = new MorphRenderHandler.ModelRendererCapture();
 
-    public EntityAcquisition(EntityType<?> entityTypeIn, World worldIn)
+    public EntityAcquisition(EntityType<?> entityTypeIn, Level worldIn)
     {
         super(entityTypeIn, worldIn);
         setInvisible(true);
         setInvulnerable(true);
-        setEntityId(ClientEntityTracker.getNextEntId());
     }
 
     public EntityAcquisition setTargets(@Nonnull LivingEntity origin, @Nonnull LivingEntity acquired, boolean isMorphAcquisition)
@@ -77,27 +76,22 @@ public class EntityAcquisition extends Entity
 
         age++;
 
-        if(!livingOrigin.isAlive() || !livingOrigin.world.getDimensionKey().equals(world.getDimensionKey())) //parent is "dead"
+        if(!livingOrigin.isAlive() || livingOrigin.level() != level()) //parent is "dead"
         {
-            if(livingOrigin.removed)
+            if(livingOrigin.isRemoved())
             {
-                remove();
+                discard();
             }
         }
         else if(age > Morph.configClient.acquisitionTendrilMaxChild * 10 + 100) //probably too long, kill it off
         {
-            remove();
-
-            if(livingOrigin instanceof PlayerEntity)
-            {
-                EntityBiomassAbility ability = Morph.EntityTypes.BIOMASS_ABILITY.create(world).setInfo((PlayerEntity)livingOrigin, 10, 0);
-                ((ClientWorld)world).addEntity(ability.getEntityId(), ability);
-            }
+            discard();
         }
         else //parent is "alive" and safe
         {
-            this.setPosition(livingOrigin.getPosX(), livingOrigin.getPosY() + (livingOrigin.getHeight() / 2D), livingOrigin.getPosZ());
-            this.setRotation(livingOrigin.rotationYaw, livingOrigin.rotationPitch);
+            this.setPos(livingOrigin.getX(), livingOrigin.getY() + (livingOrigin.getBbHeight() / 2D), livingOrigin.getZ());
+            this.setYRot(livingOrigin.getYRot());
+            this.setXRot(livingOrigin.getXRot());
 
             boolean allDone = !tendrils.isEmpty();
             boolean anyRetracting = false;
@@ -150,68 +144,42 @@ public class EntityAcquisition extends Entity
 
             if(allDone)
             {
-                remove();
-
-                if(livingOrigin instanceof PlayerEntity)
-                {
-                    EntityBiomassAbility ability = Morph.EntityTypes.BIOMASS_ABILITY.create(world).setInfo((PlayerEntity)livingOrigin, 10, 0);
-                    ((ClientWorld)world).addEntity(ability.getEntityId(), ability);
-                }
+                discard();
             }
         }
     }
 
-    public Vector3d getTargetPos()
+    public Vec3 getTargetPos()
     {
-        return livingAcquired.getPositionVec().add(0D, livingAcquired.getHeight() / 2D, 0D);
+        return livingAcquired.position().add(0D, livingAcquired.getBbHeight() / 2D, 0D);
     }
 
-    @Override
-    public AxisAlignedBB getRenderBoundingBox()
+    public AABB getRenderBoundingBox()
     {
-        return livingOrigin.getBoundingBox().union(livingAcquired.getBoundingBox());
+        return livingOrigin.getBoundingBox().minmax(livingAcquired.getBoundingBox());
     }
 
     @Override
-    public boolean isInRangeToRenderDist(double distance) {
-        return livingOrigin.isInRangeToRenderDist(distance) || livingAcquired.isInRangeToRenderDist(distance);
-    }
+    protected void defineSynchedData(){}
 
     @Override
-    public float getBrightness()
-    {
-        return livingOrigin.getBrightness();
-    }
+    protected void readAdditionalSaveData(CompoundTag compound){}
 
     @Override
-    protected void registerData(){}
+    protected void addAdditionalSaveData(CompoundTag compound){}
 
     @Override
-    public boolean writeUnlessRemoved(CompoundNBT compound) { return false; } //disable saving of entity
-
-    @Override
-    protected void readAdditional(CompoundNBT compound){}
-
-    @Override
-    protected void writeAdditional(CompoundNBT compound){}
-
-    @Override
-    public IPacket<?> createSpawnPacket()
+    public Packet<net.minecraft.network.protocol.game.ClientGamePacketListener> getAddEntityPacket()
     {
         return NetworkHooks.getEntitySpawningPacket(this);
     }
 
     public void syncWithOriginPosition()
     {
-        double height = (livingOrigin.getHeight() / 2D);
-        this.setLocationAndAngles(livingOrigin.getPosX(), livingOrigin.getPosY() + height, livingOrigin.getPosZ(), livingOrigin.rotationYaw, livingOrigin.rotationPitch);
-        this.lastTickPosX = livingOrigin.lastTickPosX;
-        this.lastTickPosY = livingOrigin.lastTickPosY + height;
-        this.lastTickPosZ = livingOrigin.lastTickPosZ;
-
-        this.prevPosX = livingOrigin.prevPosX;
-        this.prevPosY = livingOrigin.prevPosY + height;
-        this.prevPosZ = livingOrigin.prevPosZ;
+        double height = livingOrigin.getBbHeight() / 2D;
+        setPos(livingOrigin.getX(), livingOrigin.getY() + height, livingOrigin.getZ());
+        setYRot(livingOrigin.getYRot());
+        setXRot(livingOrigin.getXRot());
     }
 
     public class Tendril
@@ -220,20 +188,20 @@ public class EntityAcquisition extends Entity
         private Tendril parent; //if null, is the base tendril
 
         private Tendril child;
-        private Vector3d offset;
+        private Vec3 offset;
         private float yaw;
         private float pitch;
         private float lastHeight = 1F;
         private float height = 1F;
 
-        private float maxGrowth = 7F + (float)rand.nextGaussian() * 2F;
+        private float maxGrowth = 7F + (float)random.nextGaussian() * 2F;
 
         private boolean retract;
         private int retractTime;
 
         private float prevRotateSpin;
         private float rotateSpin;
-        private float spinFactor = (float)rand.nextGaussian() * 15F;
+        private float spinFactor = (float)random.nextGaussian() * 15F;
 
         public int depth = 0;
 
@@ -244,16 +212,16 @@ public class EntityAcquisition extends Entity
             this.parent = parent;
             if(parent != null)
             {
-                this.offset = parent.getReachOffset().subtract(getVectorForRotation(parent.pitch, parent.yaw).mul(0.025F, 0.025F, 0.025F));
+                this.offset = parent.getReachOffset().subtract(Vec3.directionFromRotation(parent.pitch, parent.yaw).scale(0.025D));
                 this.depth = parent.depth + 1;
             }
             else
             {
-                this.offset = new Vector3d(0D, 0D, 0D);
+                this.offset = new Vec3(0D, 0D, 0D);
             }
         }
 
-        public Tendril headTowards(Vector3d pos, boolean rev)
+        public Tendril headTowards(Vec3 pos, boolean rev)
         {
             float randGaus = 5F;
             if(parent != null)
@@ -261,22 +229,22 @@ public class EntityAcquisition extends Entity
                 yaw = parent.yaw;
                 pitch = parent.pitch;
 
-                Vector3d origin = parent.getReachCoord();
-                double d0 = pos.getX() - origin.getX();
-                double d1 = pos.getY() - origin.getY();
-                double d2 = pos.getZ() - origin.getZ();
+                Vec3 origin = parent.getReachCoord();
+                double d0 = pos.x - origin.x;
+                double d1 = pos.y - origin.y;
+                double d2 = pos.z - origin.z;
 
                 float maxChange = isMorphAcquisition ? 30F : 60F;
 
-                double dist = MathHelper.sqrt(d0 * d0 + d2 * d2);
-                float newYaw = (float)(MathHelper.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
-                float newPitch = (float)(-(MathHelper.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
-                this.pitch = EntityHelper.updateRotation(this.pitch, newPitch, maxChange);
-                this.yaw = EntityHelper.updateRotation(this.yaw, newYaw, maxChange);
+                double dist = Math.sqrt(d0 * d0 + d2 * d2);
+                float newYaw = (float)(Mth.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
+                float newPitch = (float)(-(Mth.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
+                this.pitch = Mth.approachDegrees(this.pitch, newPitch, maxChange);
+                this.yaw = Mth.approachDegrees(this.yaw, newYaw, maxChange);
             }
             else
             {
-                yaw = (rev ? (livingOrigin.renderYawOffset + 180F) : livingOrigin.renderYawOffset) % 360F;
+                yaw = (rev ? (livingOrigin.yBodyRot + 180F) : livingOrigin.yBodyRot) % 360F;
                 pitch = 0;
 
                 if(!isMorphAcquisition)
@@ -284,12 +252,12 @@ public class EntityAcquisition extends Entity
                     randGaus = 30F;
                 }
 
-                yaw += (5F + 25F * rand.nextFloat()) * (rand.nextBoolean() ? 1F : -1F);
-                pitch += (float)rand.nextGaussian() * randGaus;
+                yaw += (5F + 25F * random.nextFloat()) * (random.nextBoolean() ? 1F : -1F);
+                pitch += (float)random.nextGaussian() * randGaus;
             }
 
-            yaw += (float)rand.nextGaussian() * randGaus;
-            pitch += (float)rand.nextGaussian() * randGaus;
+            yaw += (float)random.nextGaussian() * randGaus;
+            pitch += (float)random.nextGaussian() * randGaus;
 
             return this;
         }
@@ -308,7 +276,7 @@ public class EntityAcquisition extends Entity
             }
             else
             {
-                float distToEnt = livingOrigin.getDistance(livingAcquired);
+                float distToEnt = livingOrigin.distanceTo(livingAcquired);
                 if(!isMorphAcquisition)
                 {
                     distToEnt *= 2F;
@@ -317,7 +285,7 @@ public class EntityAcquisition extends Entity
                 {
                     if(height < maxGrowth)
                     {
-                        float maxTendrilGrowth = Math.max(0.0625F, distToEnt / Morph.configClient.acquisitionTendrilMaxChild + (float)rand.nextGaussian() * 0.125F); //in blocks
+                        float maxTendrilGrowth = Math.max(0.0625F, distToEnt / Morph.configClient.acquisitionTendrilMaxChild + (float)random.nextGaussian() * 0.125F); //in blocks
                         height += maxTendrilGrowth * 16F;
                         if(getReachCoord().distanceTo(getTargetPos()) < Math.max(0.3F, maxTendrilGrowth)) //close enough?
                         {
@@ -329,16 +297,16 @@ public class EntityAcquisition extends Entity
 
                             child = new Tendril(this);
 
-                            Vector3d pos = getTargetPos();
-                            Vector3d origin = getReachCoord();
-                            double d0 = pos.getX() - origin.getX();
-                            double d1 = pos.getY() - origin.getY();
-                            double d2 = pos.getZ() - origin.getZ();
+                            Vec3 pos = getTargetPos();
+                            Vec3 origin = getReachCoord();
+                            double d0 = pos.x - origin.x;
+                            double d1 = pos.y - origin.y;
+                            double d2 = pos.z - origin.z;
 
-                            double dist = MathHelper.sqrt(d0 * d0 + d2 * d2);
-                            child.yaw = (float)(MathHelper.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
-                            child.pitch = (float)(-(MathHelper.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
-                            child.lastHeight = child.height = (float)MathHelper.sqrt(d0 * d0 + d1 * d1 + d2 * d2) / 16F;
+                            double dist = Math.sqrt(d0 * d0 + d2 * d2);
+                            child.yaw = (float)(Mth.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
+                            child.pitch = (float)(-(Mth.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
+                            child.lastHeight = child.height = (float)Math.sqrt(d0 * d0 + d1 * d1 + d2 * d2) / 16F;
 
                             if(isMorphAcquisition)
                             {
@@ -351,7 +319,7 @@ public class EntityAcquisition extends Entity
                                 int count = (int)Math.ceil(Math.max(acquiredCapture.infos.size() / 10F, 1));
                                 for(int x = 0; x < count && !acquiredCapture.infos.isEmpty(); x++)
                                 {
-                                    int i = rand.nextInt(acquiredCapture.infos.size());
+                                    int i = random.nextInt(acquiredCapture.infos.size());
                                     child.capture.infos.add(acquiredCapture.infos.get(i));
                                     acquiredCapture.infos.remove(i);
                                     if(x > 0)
@@ -376,18 +344,18 @@ public class EntityAcquisition extends Entity
                 }
                 else if(retractTime <= 3)
                 {
-                    float maxTendrilGrowth = Math.max(0.0625F, distToEnt / Morph.configClient.acquisitionTendrilMaxChild + (float)rand.nextGaussian() * 0.125F); //in blocks
+                    float maxTendrilGrowth = Math.max(0.0625F, distToEnt / Morph.configClient.acquisitionTendrilMaxChild + (float)random.nextGaussian() * 0.125F); //in blocks
                     if(getReachCoord().distanceTo(getTargetPos()) > Math.max(0.5F, maxTendrilGrowth))
                     {
-                        Vector3d pos = getTargetPos();
-                        Vector3d origin = getReachCoord();
-                        double d0 = pos.getX() - origin.getX();
-                        double d1 = pos.getY() - origin.getY();
-                        double d2 = pos.getZ() - origin.getZ();
+                        Vec3 pos = getTargetPos();
+                        Vec3 origin = getReachCoord();
+                        double d0 = pos.x - origin.x;
+                        double d1 = pos.y - origin.y;
+                        double d2 = pos.z - origin.z;
 
-                        double dist = MathHelper.sqrt(d0 * d0 + d2 * d2);
-                        yaw = (float)(MathHelper.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
-                        pitch = (float)(-(MathHelper.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
+                        double dist = Math.sqrt(d0 * d0 + d2 * d2);
+                        yaw = (float)(Mth.atan2(d2, d0) * (double)(180F / (float)Math.PI)) - 90.0F;
+                        pitch = (float)(-(Mth.atan2(d1, dist) * (double)(180F / (float)Math.PI)));
 
                         height += maxTendrilGrowth * 16F;
                     }
@@ -400,7 +368,7 @@ public class EntityAcquisition extends Entity
                         rotateSpin += spinFactor;
                     }
 
-                    float maxTendrilGrowth = Math.max(0.0625F, distToEnt / (Morph.configClient.acquisitionTendrilMaxChild * 2F) + (float)rand.nextGaussian() * 0.125F); //in blocks
+                    float maxTendrilGrowth = Math.max(0.0625F, distToEnt / (Morph.configClient.acquisitionTendrilMaxChild * 2F) + (float)random.nextGaussian() * 0.125F); //in blocks
                     height -= maxTendrilGrowth * 16F;
                     if(height <= 0)
                     {
@@ -444,15 +412,15 @@ public class EntityAcquisition extends Entity
             }
         }
 
-        public Vector3d getReachOffset()
+        public Vec3 getReachOffset()
         {
             float growth = height / 16F;
-            return offset.add(getVectorForRotation(pitch, yaw).mul(growth, growth, growth));
+            return offset.add(Vec3.directionFromRotation(pitch, yaw).scale(growth));
         }
 
-        public Vector3d getReachCoord()
+        public Vec3 getReachCoord()
         {
-            return EntityAcquisition.this.getPositionVec().add(getReachOffset());
+            return EntityAcquisition.this.position().add(getReachOffset());
         }
 
         public float getWidth(float partialTick)
@@ -482,26 +450,45 @@ public class EntityAcquisition extends Entity
             return depth;
         }
 
-        public void createModelRenderer(ArrayList<ModelRenderer> renderers, float partialTick)
+        public void renderSegments(EntityAcquisition acquisition, PoseStack stack, VertexConsumer vertexBuilder, int light, int overlay, float partialTick)
         {
             if(child != null)
             {
-                child.createModelRenderer(renderers, partialTick);
+                child.renderSegments(acquisition, stack, vertexBuilder, light, overlay, partialTick);
             }
 
-            ModelRenderer model = new ModelRenderer(64, 64, rand.nextInt(8), rand.nextInt(8));
+            float renderHeight = Math.max(0F, lastHeight + (height - lastHeight) * partialTick);
+            if(renderHeight <= 0F)
+            {
+                return;
+            }
+
+            float alpha = 1F;
+            Minecraft minecraft = Minecraft.getInstance();
+            if(acquisition.livingOrigin == minecraft.getCameraEntity() && minecraft.options.getCameraType() == CameraType.FIRST_PERSON)
+            {
+                alpha = Mth.clamp((depth + 1) / (float)Morph.configClient.acquisitionTendrilPartOpacity, 0F, 1F);
+            }
+            if(alpha <= 0F)
+            {
+                return;
+            }
+
             float width = getWidth(partialTick);
             float halfWidth = width / 2F;
-            model.addBox(-halfWidth, -halfWidth, 0F, width, width, lastHeight + (height - lastHeight) * partialTick);
-            model.rotationPointX = (float)(offset.getX() * 16F);
-            model.rotationPointY = (float)(offset.getY() * 16F);
-            model.rotationPointZ = (float)(offset.getZ() * 16F);
-            model.rotateAngleX = (float)Math.toRadians(pitch);
-            model.rotateAngleY = (float)Math.toRadians(-yaw);
-            renderers.add(model);
+            ModelPart.Cube segment = new ModelPart.Cube(depth * 7 % 64, depth * 11 % 64,
+                    -halfWidth, -halfWidth, 0F, width, width, renderHeight,
+                    0F, 0F, 0F, false, 64F, 64F, EnumSet.allOf(Direction.class));
+
+            stack.pushPose();
+            stack.translate(offset.x, offset.y, offset.z);
+            stack.mulPose(Axis.XP.rotationDegrees(pitch));
+            stack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            segment.compile(stack.last(), vertexBuilder, light, overlay, 1F, 1F, 1F, alpha);
+            stack.popPose();
         }
 
-        public void renderCapture(EntityAcquisition acquisition, MatrixStack stack, IVertexBuilder vertexBuilder, int light, int overlay, float partialTick)
+        public void renderCapture(EntityAcquisition acquisition, PoseStack stack, VertexConsumer vertexBuilder, int light, int overlay, float partialTick)
         {
             if(child != null)
             {
@@ -511,20 +498,20 @@ public class EntityAcquisition extends Entity
             {
                 float renderHeight = lastHeight + (height - lastHeight) * partialTick;
                 float heightOffset = renderHeight / 16F;
-                Vector3d look = getVectorForRotation(pitch, yaw);
-                Vector3d renderPoint = offset.add(look.mul(heightOffset, heightOffset, heightOffset));
+                Vec3 look = Vec3.directionFromRotation(pitch, yaw);
+                Vec3 renderPoint = offset.add(look.scale(heightOffset));
 
                 float alpha = 1F;
-                if(acquisition.livingOrigin == Minecraft.getInstance().getRenderViewEntity() && Minecraft.getInstance().gameSettings.getPointOfView() == PointOfView.FIRST_PERSON)
+                if(acquisition.livingOrigin == Minecraft.getInstance().getCameraEntity() && Minecraft.getInstance().options.getCameraType() == CameraType.FIRST_PERSON)
                 {
-                    alpha = MathHelper.clamp((depth + 1) / (float)Morph.configClient.acquisitionTendrilPartOpacity, 0F, 1F);
+                    alpha = Mth.clamp((depth + 1) / (float)Morph.configClient.acquisitionTendrilPartOpacity, 0F, 1F);
                 }
 
                 if(alpha > 0F)
                 {
                     float scale;
-                    double distToEnt = acquisition.livingOrigin.getDistance(acquisition.livingAcquired);
-                    double distToRenderPoint = MathHelper.sqrt(acquisition.getDistanceSq(acquisition.getPositionVec().add(renderPoint)));
+                    double distToEnt = acquisition.livingOrigin.distanceTo(acquisition.livingAcquired);
+                    double distToRenderPoint = Math.sqrt(acquisition.distanceToSqr(acquisition.position().add(renderPoint)));
                     if(distToEnt > 0D)
                     {
                         scale = (float)(Math.min(distToEnt, (distToRenderPoint + 0.5D)) / distToEnt); //+1 to make the render still show the entity slightly as it's being pulled in.
@@ -534,32 +521,31 @@ public class EntityAcquisition extends Entity
                         scale = 0F;
                     }
 
-                    stack.push();
-                    stack.translate(renderPoint.getX(), renderPoint.getY(), renderPoint.getZ());
+                    stack.pushPose();
+                    stack.translate(renderPoint.x, renderPoint.y, renderPoint.z);
                     stack.scale(scale, scale, scale);
                     float rot = prevRotateSpin + (rotateSpin - prevRotateSpin) * partialTick;
-                    stack.rotate(Vector3f.ZP.rotationDegrees(rot));
-                    stack.rotate(Vector3f.YP.rotationDegrees(rot));
-                    stack.translate(0D, -(acquisition.livingAcquired.getHeight() / 2D), 0D);
+                    stack.mulPose(new org.joml.Quaternionf().rotationZ((float)Math.toRadians(rot)));
+                    stack.mulPose(new org.joml.Quaternionf().rotationY((float)Math.toRadians(rot)));
+                    stack.translate(0D, -(acquisition.livingAcquired.getBbHeight() / 2D), 0D);
                     if(isMorphAcquisition)
                     {
-                        capture.render(stack, vertexBuilder, light, overlay, alpha);
+                        for(MorphRenderHandler.ModelRendererCapture.CaptureInfo info : capture.infos)
+                        {
+                            info.createAndRender(stack, vertexBuilder, light, overlay, alpha);
+                        }
                     }
                     else
                     {
                         for(MorphRenderHandler.ModelRendererCapture.CaptureInfo info : capture.infos)
                         {
-                            MatrixStack identityStack = new MatrixStack();
-                            stack.push();
-                            MatrixStack.Entry e = RenderHelper.createInterimStackEntry(identityStack.getLast(), info.e, MathHelper.clamp(scale * 3F, 0F, 1F));
-                            MatrixStack.Entry last = stack.getLast();
-                            last.getMatrix().mul(e.getMatrix());
-                            last.getNormal().mul(e.getNormal());
-                            info.createAndRender(stack, vertexBuilder, light, overlay, 1F, 1F, 1F, alpha);
-                            stack.pop();
+                            stack.pushPose();
+                            stack.scale(scale, scale, scale);
+                            info.createAndRender(stack, vertexBuilder, light, overlay, alpha);
+                            stack.popPose();
                         }
                     }
-                    stack.pop();
+                    stack.popPose();
                 }
             }
         }

@@ -1,5 +1,6 @@
 package me.ichun.mods.morph.api.mob.trait;
 
+import net.minecraft.tags.DamageTypeTags;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -28,7 +29,7 @@ public class ExplosiveImmunityTrait extends Trait<ExplosiveImmunityTrait>
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent event)
     {
-        if(lastStrength == 1F && event.getEntityLiving() == player && event.getSource().isExplosion())
+        if(lastStrength == 1F && event.getEntity() == player && event.getSource().is(DamageTypeTags.IS_EXPLOSION))
         {
             event.setCanceled(true);
         }

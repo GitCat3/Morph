@@ -1,12 +1,11 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.enchantment.EnchantmentHelper;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
 import net.minecraft.tags.FluidTags;
-import net.minecraft.util.DamageSource;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 public class WaterBreatherTrait extends Trait<WaterBreatherTrait>
@@ -28,30 +27,30 @@ public class WaterBreatherTrait extends Trait<WaterBreatherTrait>
         {
             if(air == -100)
             {
-                air = player.getAir();
+                air = player.getAirSupply();
             }
 
             //if the player is in water, add air
-            if (player.areEyesInFluid(FluidTags.WATER))
+            if (player.isEyeInFluid(FluidTags.WATER))
             {
                 //Taken from determineNextAir in LivingEntity
-                air = Math.min(air + 4, player.getMaxAir());
-                player.setAir(air);
+                air = Math.min(air + 4, player.getMaxAirSupply());
+                player.setAirSupply(air);
             }
             else if (suffocatesOnLand != null && suffocatesOnLand) //if the player is on land and the entity suffocates
             {
                 //taken from decreaseAirSupply in Living Entity
-                int i = EnchantmentHelper.getRespirationModifier(player);
-                air = i > 0 && player.getRNG().nextInt(i + 1) > 0 ? air : air - 1;
+                int i = EnchantmentHelper.getRespiration(player);
+                air = i > 0 && player.getRandom().nextInt(i + 1) > 0 ? air : air - 1;
 
                 if(air == -20)
                 {
                     air = 0;
 
-                    player.attackEntityFrom(DamageSource.DROWN, 2F);
+                    player.hurt(player.damageSources().drown(), 2F);
                 }
 
-                player.setAir(air);
+                player.setAirSupply(air);
             }
         }
     }
@@ -66,12 +65,12 @@ public class WaterBreatherTrait extends Trait<WaterBreatherTrait>
 
     @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
-    public void onRenderGameOverlayPre(RenderGameOverlayEvent.Pre event)
+    public void onRenderGameOverlayPre(RenderGuiOverlayEvent.Pre event)
     {
-        if(event.getType() == RenderGameOverlayEvent.ElementType.AIR && Minecraft.getInstance().getRenderViewEntity() == player)
+        if(event.getOverlay().id().equals(VanillaGuiOverlay.AIR_LEVEL.id()) && net.minecraft.client.Minecraft.getInstance().cameraEntity == player)
         {
             //No need to draw the air bubbles if air < 300, default GUI already does that.
-            if(player.areEyesInFluid(FluidTags.WATER) && air >= 300) //player's in water but also max air.
+            if(player.isEyeInFluid(FluidTags.WATER) && air >= 300) //player's in water but also max air.
             {
                 event.setCanceled(true);
             }

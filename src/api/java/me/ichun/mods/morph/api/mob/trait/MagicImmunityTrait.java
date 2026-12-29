@@ -1,5 +1,6 @@
 package me.ichun.mods.morph.api.mob.trait;
 
+import net.minecraft.world.damagesource.DamageTypes;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -28,7 +29,7 @@ public class MagicImmunityTrait extends Trait<MagicImmunityTrait>
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent event)
     {
-        if(lastStrength == 1F && event.getEntityLiving() == player && event.getSource().isMagicDamage())
+        if(lastStrength == 1F && event.getEntity() == player && (event.getSource().is(DamageTypes.MAGIC) || event.getSource().is(DamageTypes.INDIRECT_MAGIC)))
         {
             event.setCanceled(true);
         }

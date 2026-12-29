@@ -1,6 +1,6 @@
 package me.ichun.mods.morph.client.core;
 
-import me.ichun.mods.ichunutil.client.key.KeyBind;
+import me.ichun.mods.ichunutil.client.key.KeyListener;
 import me.ichun.mods.morph.api.morph.MorphInfo;
 import me.ichun.mods.morph.api.morph.MorphVariant;
 import me.ichun.mods.morph.client.render.MorphRenderHandler;
@@ -10,10 +10,10 @@ import me.ichun.mods.morph.common.morph.MorphInfoImpl;
 import me.ichun.mods.morph.common.morph.save.PlayerMorphData;
 import me.ichun.mods.morph.common.packet.PacketRequestMorphInfo;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.settings.PointOfView;
-import net.minecraft.entity.player.PlayerEntity;
+import net.minecraft.client.CameraType;
+import net.minecraft.world.entity.player.Player;
 import net.minecraftforge.client.event.ClientPlayerNetworkEvent;
-import net.minecraftforge.client.event.RenderNameplateEvent;
+import net.minecraftforge.client.event.RenderNameTagEvent;
 import net.minecraftforge.client.event.RenderPlayerEvent;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.event.TickEvent;
@@ -36,10 +36,10 @@ public class EventHandlerClient
             return;
         }
 
-        PlayerEntity player = event.getPlayer();
+        Player player = event.getEntity();
 
         //Disables the render of this player if this player is riding the render view entity and the game is in first person
-        if(Morph.configClient.morphDisableRidingPlayerRenderInFirstPerson && player.getRidingEntity() == Minecraft.getInstance().getRenderViewEntity() && Minecraft.getInstance().gameSettings.getPointOfView().equals(PointOfView.FIRST_PERSON))
+        if(Morph.configClient.morphDisableRidingPlayerRenderInFirstPerson && player.getVehicle() == Minecraft.getInstance().getCameraEntity() && Minecraft.getInstance().options.getCameraType() == CameraType.FIRST_PERSON)
         {
             event.setCanceled(true);
             return;
@@ -47,7 +47,7 @@ public class EventHandlerClient
 
         MorphRenderHandler.restoreShadowSize(event.getRenderer());
 
-        if(!player.removed)
+        if(!player.isRemoved())
         {
             MorphInfoImpl info = (MorphInfoImpl)MorphHandler.INSTANCE.getMorphInfo(player);
             if(!info.requested)
@@ -59,15 +59,15 @@ public class EventHandlerClient
             {
                 event.setCanceled(true);
 
-                MorphRenderHandler.renderMorphInfo(player, info, event.getMatrixStack(), event.getBuffers(), event.getLight(), event.getPartialRenderTick());
+                MorphRenderHandler.renderMorphInfo(player, info, event.getPoseStack(), event.getMultiBufferSource(), event.getPackedLight(), event.getPartialTick());
 
-                MorphRenderHandler.setShadowSize(event.getRenderer(), info, event.getPartialRenderTick());
+                MorphRenderHandler.setShadowSize(event.getRenderer(), info, event.getPartialTick());
             }
         }
     }
 
     @SubscribeEvent
-    public void onRenderNameplate(RenderNameplateEvent event)
+    public void onRenderNameplate(RenderNameTagEvent event)
     {
         if(MorphRenderHandler.denyRenderNameplate || event.getEntity().getPersistentData().contains(MorphVariant.NBT_PLAYER_ID) && !MorphRenderHandler.isRenderingMorph)
         {
@@ -76,22 +76,9 @@ public class EventHandlerClient
     }
 
     @SubscribeEvent
-    public void onRenderTick(TickEvent.RenderTickEvent event)
-    {
-        if(event.phase == TickEvent.Phase.START && Minecraft.getInstance().player != null && !Minecraft.getInstance().player.removed)
-        {
-            MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(Minecraft.getInstance().player);
-            if(info.isMorphed() && (info.getMorphProgress(event.renderTickTime) < 1F || Morph.configServer.aggressiveSizeRecalculation)) //is morphing
-            {
-                Minecraft.getInstance().player.eyeHeight = info.getMorphEyeHeight(event.renderTickTime);
-            }
-        }
-    }
-
-    @SubscribeEvent
     public void onPlayerTick(TickEvent.PlayerTickEvent event)
     {
-        if(!event.player.removed && event.player == Minecraft.getInstance().player && event.player.ticksExisted == 10)
+        if(!event.player.isRemoved() && event.player == Minecraft.getInstance().player && event.player.tickCount == 10)
         {
             MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(event.player);
             if(!info.requested)
@@ -103,14 +90,17 @@ public class EventHandlerClient
     }
 
     @SubscribeEvent
-    public void onClientDisconnect(ClientPlayerNetworkEvent.LoggedOutEvent event)
+    public void onClientDisconnect(ClientPlayerNetworkEvent.LoggingOut event)
     {
         setPlayerMorphData(null);
     }
 
-    public void handleInput(KeyBind keyBind, boolean isReleased)
+    public void handleInput(KeyListener keyBind, boolean isReleased)
     {
-        hudHandler.handleInput(keyBind, isReleased);
+        if(hudHandler != null)
+        {
+            hudHandler.handleInput(keyBind, isReleased);
+        }
     }
 
     public void updateMorph(MorphVariant variant)
@@ -177,7 +167,6 @@ public class EventHandlerClient
             }
             else
             {
-                hudHandler.updateBiomass(morphData);
                 hudHandler.updateMorphs();
             }
         }

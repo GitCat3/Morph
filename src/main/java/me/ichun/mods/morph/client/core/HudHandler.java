@@ -1,53 +1,56 @@
 package me.ichun.mods.morph.client.core;
 
-import com.mojang.blaze3d.matrix.MatrixStack;
+import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.systems.RenderSystem;
 import me.ichun.mods.ichunutil.client.gui.mouse.MouseHelper;
-import me.ichun.mods.ichunutil.client.key.KeyBind;
+import me.ichun.mods.ichunutil.client.key.KeyListener;
 import me.ichun.mods.ichunutil.client.render.NativeImageTexture;
 import me.ichun.mods.ichunutil.client.render.RenderHelper;
-import me.ichun.mods.ichunutil.common.entity.util.EntityHelper;
+import me.ichun.mods.ichunutil.common.entity.EntityHelper;
 import me.ichun.mods.ichunutil.common.iChunUtil;
 import me.ichun.mods.morph.api.morph.MorphInfo;
 import me.ichun.mods.morph.api.morph.MorphState;
 import me.ichun.mods.morph.api.morph.MorphVariant;
-import me.ichun.mods.morph.client.gui.biomass.WorkspaceMorph;
+import me.ichun.mods.morph.api.mob.trait.Trait;
 import me.ichun.mods.morph.common.Morph;
-import me.ichun.mods.morph.common.biomass.Upgrades;
 import me.ichun.mods.morph.common.morph.MorphHandler;
 import me.ichun.mods.morph.common.morph.save.PlayerMorphData;
 import me.ichun.mods.morph.common.packet.PacketMorphInput;
-import net.minecraft.client.MainWindow;
+import me.ichun.mods.morph.common.util.MorphMath;
+import com.mojang.blaze3d.platform.Window;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.AbstractGui;
-import net.minecraft.client.gui.screen.IngameMenuScreen;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.client.gui.screen.inventory.InventoryScreen;
-import net.minecraft.client.renderer.BufferBuilder;
-import net.minecraft.client.renderer.Tessellator;
-import net.minecraft.client.renderer.texture.NativeImage;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.VertexFormat;
+import net.minecraft.client.gui.screens.PauseScreen;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import com.mojang.blaze3d.platform.NativeImage;
 import net.minecraft.client.renderer.texture.SimpleTexture;
-import net.minecraft.client.renderer.vertex.DefaultVertexFormats;
-import net.minecraft.client.settings.GraphicsFanciness;
-import net.minecraft.client.util.InputMappings;
-import net.minecraft.entity.EntitySize;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.Pose;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.Util;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Matrix4f;
-import net.minecraft.util.text.IFormattableTextComponent;
-import net.minecraft.util.text.TextFormatting;
-import net.minecraft.util.text.TranslationTextComponent;
+import net.minecraft.client.renderer.GameRenderer;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import net.minecraft.client.GraphicsStatus;
+import com.mojang.blaze3d.platform.InputConstants;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.Util;
+import net.minecraft.util.Mth;
+import org.joml.Matrix4f;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.ChatFormatting;
+import net.minecraft.network.chat.Component;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.client.event.InputEvent;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.world.WorldEvent;
+import net.minecraftforge.event.level.LevelEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.lwjgl.glfw.GLFW;
@@ -66,7 +69,7 @@ public class HudHandler
     public static final ResourceLocation TEX_QS_UNSELECTED = new ResourceLocation("morph", "textures/gui/gui_unselected.png");
     public static final ResourceLocation TEX_QS_UNSELECTED_SIDE = new ResourceLocation("morph", "textures/gui/gui_unselected_side.png");
 
-    private static final MatrixStack LIGHT_STACK = Util.make(new MatrixStack(), stack -> stack.translate(1D, -1D, 0D));
+    private static final PoseStack LIGHT_STACK = Util.make(new PoseStack(), stack -> stack.translate(1D, -1D, 0D));
 
     private final Minecraft mc;
 
@@ -94,22 +97,6 @@ public class HudHandler
 
     public ArrayList<MorphVariant> radialFavourites = null;
 
-    //biomass bar stuff
-    private static final int BAR_TIME = 8;
-    private static NativeImageTexture barTexture = null;
-    private static boolean barTextureGenerated = false;
-
-    public boolean barRequiresReset;
-
-    public int barShowTime = 0;
-
-    private BiomassValue barCapacity;
-    private BiomassValue barCriticalCapacity;
-    private BiomassValue barCurrentBiomass;
-    private double barAbilityCost = 0D;
-
-    private int barInsufficientFlash;
-
     //key listeners
     public boolean keyEscDown;
     public boolean keyEnterDown;
@@ -125,13 +112,9 @@ public class HudHandler
     public HudHandler(Minecraft mc, PlayerMorphData morphData)
     {
         this.mc = mc;
-
-        barCapacity = new BiomassValue(morphData.getBiomassUpgradeValue(Upgrades.ID_BIOMASS_CAPACITY));
-        barCriticalCapacity = new BiomassValue(morphData.getBiomassUpgradeValue(Upgrades.ID_BIOMASS_CRITICAL_CAPACITY));
-        barCurrentBiomass = new BiomassValue(morphData.biomass);
     }
 
-    public void handleInput(KeyBind keyBind, boolean isReleased)
+    public void handleInput(KeyListener keyBind, boolean isReleased)
     {
         if(mc.player == null) // ???what
         {
@@ -142,21 +125,9 @@ public class HudHandler
         {
             handleMorphInput(keyBind, isReleased);
         }
-        //TODO disabled because too many people asking stupid questions
-//        else if(keyBind == KeyBinds.keyBiomass)
-//        {
-//            if(MorphHandler.INSTANCE.hasUnlockedBiomass(mc.player))
-//            {
-//                mc.displayGuiScreen(new WorkspaceMorph(mc.currentScreen));
-//            }
-//            else if(MorphHandler.INSTANCE.getMorphModeName().equals("default"))
-//            {
-//                barInsufficientFlash = 20;
-//            }
-//        }
     }
 
-    private void handleMorphInput(KeyBind keyBind, boolean isReleased)
+    private void handleMorphInput(KeyListener keyBind, boolean isReleased)
     {
         if(MorphHandler.INSTANCE.canShowMorphSelector(mc.player))
         {
@@ -197,7 +168,7 @@ public class HudHandler
                         radialTime = 0;
                         radialMode = RadialMode.FAVOURITE;
 
-                        mc.mouseHelper.ungrabMouse();
+                        mc.mouseHandler.releaseMouse();
                     }
                 }
                 else if(radialMode == RadialMode.FAVOURITE)
@@ -209,7 +180,6 @@ public class HudHandler
         }
         else if(!(keyBind == KeyBinds.keyFavourite && isReleased)) //favourite triggers twice
         {
-            barInsufficientFlash = 20;
         }
     }
 
@@ -260,27 +230,6 @@ public class HudHandler
 
     private void tick()
     {
-        //biomass bar stuff
-        if(shouldShowBiomassBar())
-        {
-            barShowTime++;
-            if(barShowTime > BAR_TIME)
-            {
-                barShowTime = BAR_TIME;
-
-                updateBiomassBar();
-            }
-        }
-        else
-        {
-            barShowTime--;
-            if(barShowTime < 0)
-            {
-                barShowTime = 0;
-            }
-        }
-
-
         //selector stuff
         if(showSelector)
         {
@@ -324,14 +273,14 @@ public class HudHandler
 
     private void updateKeyListeners()
     {
-        boolean isEnterDown = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_ENTER) || InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_KP_ENTER);
-        boolean isEscDown = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_ESCAPE);
-        boolean isDeleteDown = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_DELETE) || InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_KP_DECIMAL);
+        boolean isEnterDown = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_ENTER) || InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_KP_ENTER);
+        boolean isEscDown = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_ESCAPE);
+        boolean isDeleteDown = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_DELETE) || InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_KP_DECIMAL);
 
-        boolean isDirUp = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_UP);
-        boolean isDirDown = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_DOWN);
-        boolean isDirLeft = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_LEFT);
-        boolean isDirRight = InputMappings.isKeyDown(mc.getMainWindow().getHandle(), GLFW.GLFW_KEY_RIGHT);
+        boolean isDirUp = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_UP);
+        boolean isDirDown = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_DOWN);
+        boolean isDirLeft = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_LEFT);
+        boolean isDirRight = InputConstants.isKeyDown(mc.getWindow().getWindow(), GLFW.GLFW_KEY_RIGHT);
 
         if(showSelector || showRadial)
         {
@@ -347,7 +296,7 @@ public class HudHandler
                 }
             }
 
-            if(mc.currentScreen != null || !keyEscDown && isEscDown)
+            if(mc.screen != null || !keyEscDown && isEscDown)
             {
                 if(showSelector)
                 {
@@ -397,20 +346,6 @@ public class HudHandler
         keyDirRight = isDirRight;
     }
 
-    private void updateBiomassBar()
-    {
-        //if we have to flash the bar update the timer
-        if(barInsufficientFlash > 0)
-        {
-            barInsufficientFlash--;
-        }
-
-        //Update the bar info
-        barCapacity.tick();
-        barCriticalCapacity.tick();
-        barCurrentBiomass.tick();
-    }
-
     private void confirmSelector()
     {
         MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(mc.player);
@@ -442,9 +377,9 @@ public class HudHandler
     {
         showSelector = false;
 
-        if(mc.currentScreen instanceof IngameMenuScreen)
+        if(mc.screen instanceof PauseScreen)
         {
-            mc.displayGuiScreen(null);
+            mc.setScreen(null);
         }
 
         //makes the horizontal slider slide back in
@@ -455,7 +390,7 @@ public class HudHandler
 
     private void confirmRadial()
     {
-        if(isMouseOutsideRadialDeadZone(mc.getMainWindow()))
+        if(isMouseOutsideRadialDeadZone(mc.getWindow()))
         {
             if(radialMode == RadialMode.FAVOURITE)
             {
@@ -479,12 +414,12 @@ public class HudHandler
         showRadial = false;
         radialMode = null;
 
-        if(mc.currentScreen instanceof IngameMenuScreen)
+        if(mc.screen instanceof PauseScreen)
         {
-            mc.displayGuiScreen(null);
+            mc.setScreen(null);
         }
 
-        mc.mouseHelper.grabMouse();
+        mc.mouseHandler.grabMouse();
     }
 
     private void toggleFavourite()
@@ -527,7 +462,7 @@ public class HudHandler
         {
             if(isHori) //adjust horizontally
             {
-                lastIndexHori = (lastIndexHori + (indexHori - lastIndexHori) * (EntityHelper.sineifyProgress(MathHelper.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
+                lastIndexHori = (lastIndexHori + (indexHori - lastIndexHori) * (MorphMath.sineifyProgress(Mth.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
 
                 indexHori++;
                 if(indexHori >= morphData.morphs.get(indexVert).variants.size())
@@ -537,7 +472,7 @@ public class HudHandler
             }
             else
             {
-                lastIndexVert = (lastIndexVert + (indexVert - lastIndexVert) * (EntityHelper.sineifyProgress(MathHelper.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
+                lastIndexVert = (lastIndexVert + (indexVert - lastIndexVert) * (MorphMath.sineifyProgress(Mth.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
 
                 indexVert++;
                 if(indexVert >= morphData.morphs.size())
@@ -556,7 +491,7 @@ public class HudHandler
         {
             if(isHori) //adjust horizontally
             {
-                lastIndexHori = (lastIndexHori + (indexHori - lastIndexHori) * (EntityHelper.sineifyProgress(MathHelper.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
+                lastIndexHori = (lastIndexHori + (indexHori - lastIndexHori) * (MorphMath.sineifyProgress(Mth.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
 
                 indexHori--;
                 if(indexHori < 0)
@@ -566,7 +501,7 @@ public class HudHandler
             }
             else
             {
-                lastIndexVert = (lastIndexVert + (indexVert - lastIndexVert) * (EntityHelper.sineifyProgress(MathHelper.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
+                lastIndexVert = (lastIndexVert + (indexVert - lastIndexVert) * (MorphMath.sineifyProgress(Mth.clamp((float)indexChangeTime / INDEX_TIME, 0F, 1F))));
 
                 indexVert--;
                 if(indexVert < 0)
@@ -613,635 +548,248 @@ public class HudHandler
 
     }
 
-    private void drawSelector(MatrixStack stack, float partialTick, MainWindow window)
+    private void drawSelector(net.minecraft.client.gui.GuiGraphics graphics, float partialTick, Window window)
     {
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableAlphaTest();
-
-        double zLevel = 0D;
-
-        double size = 50 * Morph.configClient.selectorScale;
-
-        float outProg = EntityHelper.sineifyProgress(MathHelper.clamp((showSelector ? ((showTime + partialTick) / SHOW_SELECTOR_TIME) : (showTime - partialTick) / SHOW_SELECTOR_TIME), 0F, 1F));
-
-        int top = Morph.configClient.selectorDistanceFromTop;
-
-        double posX = -size * (1F - outProg);
-
         PlayerMorphData morphData = getMorphData();
-
-        float indexChangeTimeProg = EntityHelper.sineifyProgress(MathHelper.clamp((indexChangeTime + partialTick) / INDEX_TIME, 0F, 1F));
-
-        //Draw the vertical stack
-        double indexVertProg = (lastIndexVert + (indexVert - lastIndexVert) * indexChangeTimeProg);
-        double unSelY = indexVertProg * size;
-        double height = size * morphData.morphs.size();
-
-        mc.getTextureManager().bindTexture(TEX_QS_UNSELECTED);
-        RenderHelper.draw(stack, posX, top - unSelY, size, height, zLevel, 0D, 1D, 0D, morphData.morphs.size());
-
-        //Draw the horizontal stack
-        double indexHoriProg = (lastIndexHori + (indexHori - lastIndexHori) * indexChangeTimeProg);
-        double unSelX = indexHoriProg * size;
-        double width = size * (morphData.morphs.get(indexVert).variants.size() - 1);
-
-        if(width > 0)
+        if(morphData == null || morphData.morphs.isEmpty())
         {
-            mc.getTextureManager().bindTexture(TEX_QS_UNSELECTED_SIDE);
-            RenderHelper.draw(stack, posX - unSelX, top, width, size, zLevel, 0D, morphData.morphs.get(indexVert).variants.size() - 1, 0D, 1D);
+            return;
         }
 
-        //Draw the end of the horizontal stack
-        mc.getTextureManager().bindTexture(TEX_QS_UNSELECTED);
-        RenderHelper.draw(stack, posX - unSelX + width, top, size, size, zLevel, 0D, 1D, 0D, 1D);
+        float size = Math.max(1F, (float)(50D * Morph.configClient.selectorScale));
+        float showProgress = MorphMath.sineifyProgress(Mth.clamp((showTime + (showSelector ? partialTick : -partialTick)) / SHOW_SELECTOR_TIME, 0F, 1F));
+        float indexProgress = MorphMath.sineifyProgress(Mth.clamp((indexChangeTime + partialTick) / INDEX_TIME, 0F, 1F));
+        float verticalIndex = (float)(lastIndexVert + (indexVert - lastIndexVert) * indexProgress);
+        float horizontalIndex = (float)(lastIndexHori + (indexHori - lastIndexHori) * indexProgress);
+        float left = -size * (1F - showProgress);
+        int top = Morph.configClient.selectorDistanceFromTop;
+        int first = Math.max(0, indexVert - (int)Math.ceil(top / size) - 1);
+        int last = Math.min(morphData.morphs.size(), indexVert + (int)Math.ceil((window.getGuiScaledHeight() - top) / size) + 1);
+        MorphVariant currentMorph = getCurrentMorph();
+        Player player = mc.player;
 
-        //Draw the selected marker
-        RenderHelper.drawTexture(stack, TEX_QS_SELECTED, posX, top, size, size, zLevel);
-
-        //Draw the entities
-        int screenHeight = window.getScaledHeight();
-
-        int firstMorphIndex = Math.max(0, indexVert - ((int)Math.ceil(top / size) + 1)); //first index to render, +1 because of the scrolling
-        int lastMorphIndex = Math.min(morphData.morphs.size(), indexVert + ((int)Math.ceil((screenHeight - top) / size) + 1));
-
-        PlayerEntity player = mc.player;
-
-        MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(player);
-
-        MorphVariant currentMorph;
-        if(info.isMorphed())
-        {
-            currentMorph = info.nextState.variant;
-        }
-        else
-        {
-            currentMorph = MorphVariant.createPlayerMorph(player.getGameProfile().getId(), true);
-            currentMorph.thisVariant.identifier = MorphVariant.IDENTIFIER_DEFAULT_PLAYER_STATE;
-        }
-
-        for(int i = firstMorphIndex; i < lastMorphIndex; i++)
+        for(int i = first; i < last; i++)
         {
             MorphVariant morph = morphData.morphs.get(i);
-            double indexSizeHeight = (i - indexVertProg) * size;
-            double morphHeight = (top + size * 0.775D) + indexSizeHeight;
-            double textHeight = (top + (size - mc.fontRenderer.FONT_HEIGHT) / 2) + indexSizeHeight;
-            double favHeight = top + (size * 0.13D) + indexSizeHeight;
-            if(i == indexVert) //is selected
+            float y = top + (i - verticalIndex) * size;
+            if(i == indexVert)
             {
                 for(int j = Math.max(0, indexHori - 1); j < morph.variants.size(); j++)
                 {
-                    double indexHeightWidth = (j - indexHoriProg) * size;
-                    double morphBoxX = posX + indexHeightWidth;
-                    MorphVariant.Variant theVariant = morph.variants.get(j);
-                    MorphVariant variant = morph.getAsVariant(theVariant);
-                    MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(variant, player));
-                    state.variant.thisVariant.isFavourite = theVariant.isFavourite;
+                    MorphVariant.Variant selected = morph.variants.get(j);
+                    MorphVariant variant = morph.getAsVariant(selected);
+                    MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(v, player));
+                    state.variant.thisVariant.isFavourite = selected.isFavourite;
+                    LivingEntity living = state.getEntityInstance(mc.level, player);
 
-                    LivingEntity living = state.getEntityInstance(player.world, player);
-
-                    if(morphBoxX < window.getScaledWidth() + size) //Only render the entity and the favourite star if it's at most just barely off screen
+                    float x = left + (j - horizontalIndex) * size;
+                    ResourceLocation background = j < morph.variants.size() - 1 ? TEX_QS_UNSELECTED_SIDE : TEX_QS_UNSELECTED;
+                    graphics.blit(background, (int)x, (int)y, (int)size, (int)size, 0F, 0F, 64, 64, 64, 64);
+                    if(j == indexHori)
                     {
-                        EntitySize livingSize = living.getSize(Pose.STANDING);
-                        float entSize = Math.max(livingSize.width, livingSize.height) / 1.95F; //1.95F = zombie height
+                        graphics.blit(TEX_QS_SELECTED, (int)x, (int)y, (int)size, (int)size, 0F, 0F, 64, 64, 64, 64);
+                    }
+                    renderMorphEntity(graphics, living, x + size / 2F, y + size * 0.72F, getEntityPreviewScale(living, size));
+                    drawTraitIcons(graphics, state, x, y, size);
 
-                        if(j == indexHori) //if it is selected, prevent the downscale.
-                        {
-                            if(showSelector)
-                            {
-                                entSize *= (1F - indexChangeTimeProg);
-                            }
-                            else if(j == Math.round(lastIndexHori) && indexChangeTimeProg < 1F || variant.equals(currentMorph))
-                            {
-                                entSize = 0F; //keep the morph big
-                            }
-                        }
-
-                        float entScale = 0.5F * (1F / Math.max(1F, entSize));
-
-                        renderMorphEntity(living, (posX + (size / 2D) - 2) + indexHeightWidth, morphHeight, zLevel + (j == indexHori ? 100F : 50F), entScale);
-
-                        zLevel += 30F;
-
-                        if(j == 0 && morph.hasFavourite() || state.variant.thisVariant.isFavourite)
-                        {
-                            stack.push();
-                            stack.translate(0F, 0F, 300F);
-
-                            if(!state.variant.thisVariant.isFavourite)
-                            {
-                                RenderHelper.colour(0x00ffff); //set to green star
-                            }
-
-                            RenderHelper.drawTexture(stack, TEX_QS_FAVOURITE, posX + 1 + indexHeightWidth, favHeight, size * 0.15D, size * 0.15D, zLevel);
-                            RenderHelper.colour(0xffffff); //reset the colour
-
-                            stack.pop();
-                        }
+                    if(j == 0 && morph.hasFavourite() || selected.isFavourite)
+                    {
+                        drawFavouriteIcon(graphics, x + 1F, y + size * 0.13F, size, selected.isFavourite);
                     }
 
-                    //Render the name of the mob
                     if(j == morph.variants.size() - 1)
                     {
-                        IFormattableTextComponent customName = null;
-                        MorphVariant selectedVariant = morph.getAsVariant(morph.variants.get(indexHori));
-                        MorphState selectedState = morphStates.computeIfAbsent(selectedVariant, v -> new MorphState(selectedVariant, player));
-
-                        LivingEntity selectedLiving = selectedState.getEntityInstance(player.world, player);
-
-                        IFormattableTextComponent text;
-
-                        EntityType<?> value = ForgeRegistries.ENTITIES.getValue(variant.id);
-                        if(value != null)
-                        {
-                            if(!selectedLiving.getName().equals(value.getName()) && showTime >= SHOW_SELECTOR_TIME) //has a custom name
-                            {
-                                customName = selectedLiving.getName().deepCopy();
-                                customName.setStyle(customName.getStyle().setItalic(true));
-                            }
-                            text = new TranslationTextComponent(value.getTranslationKey());
-                        }
-                        else
-                        {
-                            text = new TranslationTextComponent("morph.morph.type.unknown");
-                        }
-
-
-                        if(selectedVariant.equals(currentMorph))
-                        {
-                            text.setStyle(text.getStyle().setFormatting(TextFormatting.GOLD));
-                        }
-                        else
-                        {
-                            text.setStyle(text.getStyle().setFormatting(TextFormatting.YELLOW));
-                        }
-
-                        stack.push();
-                        stack.translate(0F, 0F, 500F);
-                        float textPosX = (float)((posX + size + 5) + indexHeightWidth);
-                        if(textPosX > window.getScaledWidth() - mc.fontRenderer.getStringPropertyWidth(text) - 2)
-                        {
-                            textPosX = window.getScaledWidth() - mc.fontRenderer.getStringPropertyWidth(text) - 2;
-                        }
-                        mc.fontRenderer.drawTextWithShadow(stack, text, textPosX, (float)textHeight, 0xFFFFFF);
-
-                        if(customName != null)
-                        {
-                            mc.fontRenderer.drawTextWithShadow(stack, customName, 3, (float)(top + size - mc.fontRenderer.FONT_HEIGHT - 5 + indexSizeHeight), 0xFFFFFF);
-                        }
-                        stack.pop();
+                        MorphVariant chosen = morph.getAsVariant(morph.variants.get(indexHori));
+                        MorphState chosenState = morphStates.computeIfAbsent(chosen, v -> new MorphState(v, player));
+                        LivingEntity selectedLiving = chosenState.getEntityInstance(mc.level, player);
+                        Component name = getMorphName(variant, selectedLiving);
+                        int color = chosen.equals(currentMorph) ? ChatFormatting.GOLD.getColor() : ChatFormatting.YELLOW.getColor();
+                        int textX = Math.min((int)(x + size + 5F), window.getGuiScaledWidth() - mc.font.width(name) - 2);
+                        graphics.drawString(mc.font, name, Math.max(2, textX), (int)(y + (size - mc.font.lineHeight) / 2F), color);
                     }
                 }
             }
             else
             {
-                MorphVariant.Variant theVariant = morph.variants.get(0);
-                MorphVariant variant = morph.getAsVariant(theVariant);
-                MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(variant, player));
-                state.variant.thisVariant.isFavourite = theVariant.isFavourite;
+                MorphVariant.Variant firstVariant = morph.variants.get(0);
+                MorphVariant variant = morph.getAsVariant(firstVariant);
+                MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(v, player));
+                state.variant.thisVariant.isFavourite = firstVariant.isFavourite;
+                LivingEntity living = state.getEntityInstance(mc.level, player);
 
-                LivingEntity living = state.getEntityInstance(player.world, player);
-
-                EntitySize livingSize = living.getSize(Pose.STANDING);
-                float entSize = Math.max(livingSize.width, livingSize.height) / 1.95F; //1.95F = zombie height
-
-                if(i == Math.round(lastIndexVert)) //last selected
+                float scale = getEntityPreviewScale(living, size);
+                if(i == Math.round(lastIndexVert))
                 {
-                    entSize *= indexChangeTimeProg;
+                    scale *= indexProgress;
                 }
+                graphics.blit(TEX_QS_UNSELECTED, (int)left, (int)y, (int)size, (int)size, 0F, 0F, 64, 64, 64, 64);
+                renderMorphEntity(graphics, living, left + size / 2F, y + size * 0.72F, scale);
+                drawTraitIcons(graphics, state, left, y, size);
 
-                float entScale = 0.5F * (1F / Math.max(1F, entSize));
-
-                renderMorphEntity(living, (int)(posX + (size / 2D) - 2), morphHeight, zLevel, entScale);
-
-                zLevel += 30F;
-
-                IFormattableTextComponent text;
-
-                EntityType<?> value = ForgeRegistries.ENTITIES.getValue(variant.id);
-                if(value != null)
-                {
-                    text = new TranslationTextComponent(value.getTranslationKey());
-                }
-                else
-                {
-                    text = new TranslationTextComponent("morph.morph.type.unknown");
-                }
-
-                if(morph.id.equals(currentMorph.id) && morph.containsVariant(currentMorph))
-                {
-                    text.setStyle(text.getStyle().setFormatting(TextFormatting.GOLD));
-                }
-                else
-                {
-                    text.setStyle(text.getStyle().setFormatting(TextFormatting.WHITE));
-                }
-
-                stack.push();
-                stack.translate(0F, 0F, 300F);
                 if(morph.hasFavourite())
                 {
-                    if(!state.variant.thisVariant.isFavourite)
-                    {
-                        RenderHelper.colour(0x00ffff);
-                    }
-
-                    RenderHelper.drawTexture(stack, TEX_QS_FAVOURITE, posX + 1, favHeight, size * 0.15D, size * 0.15D, zLevel);
-                    RenderHelper.colour(0xffffff); //reset the colour
+                    drawFavouriteIcon(graphics, left + 1F, y + size * 0.13F, size, false);
                 }
 
-                mc.fontRenderer.drawTextWithShadow(stack, text, (float)(posX + size + 5), (float)textHeight, 0xFFFFFF);
-                stack.pop();
+                Component name = getMorphName(variant, living);
+                int color = morph.id.equals(currentMorph.id) && morph.containsVariant(currentMorph) ? ChatFormatting.GOLD.getColor() : 0xFFFFFF;
+                graphics.drawString(mc.font, name, (int)(left + size + 5F), (int)(y + (size - mc.font.lineHeight) / 2F), color);
             }
         }
-
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableAlphaTest();
     }
 
-    private void drawRadial(MatrixStack stack, float partialTick, MainWindow window)
+    private void drawTraitIcons(net.minecraft.client.gui.GuiGraphics graphics, MorphState state, float x, float y, float size)
     {
+        int iconSize = Math.max(6, Math.round(size * 0.18F));
+        int iconIndex = 0;
+        for(Trait<?> trait : state.traits)
+        {
+            if(trait == null || trait.isHidden())
+            {
+                continue;
+            }
+            ResourceLocation icon = trait.texIcon();
+            if(icon == null)
+            {
+                continue;
+            }
+
+            int iconX = (int)(x + size - (iconIndex + 1) * (iconSize + 1F));
+            int iconY = (int)(y + size - iconSize - 1F);
+            graphics.blit(icon, iconX, iconY, iconSize, iconSize, 0F, 0F, 16, 16, 16, 16);
+            if(++iconIndex == 4)
+            {
+                break;
+            }
+        }
+    }
+
+    private void drawFavouriteIcon(net.minecraft.client.gui.GuiGraphics graphics, float x, float y, float size, boolean favourite)
+    {
+        int iconSize = Math.max(1, Math.round(size * 0.15F));
+        RenderSystem.setShaderColor(favourite ? 1F : 0F, 1F, 1F, 1F);
+        graphics.blit(TEX_QS_FAVOURITE, (int)x, (int)y, iconSize, iconSize, 0F, 0F, 16, 16, 16, 16);
+        RenderSystem.setShaderColor(1F, 1F, 1F, 1F);
+    }
+
+    private void drawRadial(net.minecraft.client.gui.GuiGraphics graphics, float partialTick, Window window)
+    {
+        if(radialFavourites == null || radialFavourites.isEmpty())
+        {
+            return;
+        }
+
+        int centerX = window.getGuiScaledWidth() / 2;
+        int centerY = window.getGuiScaledHeight() / 2;
+        float radius = (float)(Math.min(window.getGuiScaledWidth(), window.getGuiScaledHeight()) * Morph.configClient.radialScale / 2D);
+        float progress = MorphMath.sineifyProgress(Mth.clamp((radialTime + partialTick) / RADIAL_TIME, 0F, 1F));
+        float drawRadius = radius * progress;
+        float deadZone = drawRadius * 0.55F;
+        drawRadialCircle(graphics, centerX, centerY, (int)drawRadius, (int)deadZone);
+        graphics.drawCenteredString(mc.font, Component.translatable(radialMode == RadialMode.FAVOURITE ? "morph.key.favourite" : "morph.key.ability"), centerX, centerY - mc.font.lineHeight / 2, 0xFFFFFF);
+
+        MorphVariant currentMorph = getCurrentMorph();
+        int selectedIndex = isMouseOutsideRadialDeadZone(window) ? MouseHelper.getSelectedIndex(radialFavourites.size()) : -1;
+        for(int i = 0; i < radialFavourites.size(); i++)
+        {
+            MorphVariant variant = radialFavourites.get(i);
+            MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(v, mc.player));
+            LivingEntity living = state.getEntityInstance(mc.level, mc.player);
+            double angle = Math.toRadians(90D + 360D * i / radialFavourites.size());
+            int x = (int)(centerX - Math.cos(angle) * drawRadius * 0.775D);
+            int y = (int)(centerY - Math.sin(angle) * drawRadius * 0.775D);
+            boolean selected = i == selectedIndex;
+            if(selected)
+            {
+                graphics.fill(x - 18, y - 18, x + 18, y + 18, 0x80606060);
+            }
+
+            float size = getEntityPreviewScale(living, Math.min(radius * 0.55F, 48F)) * progress;
+            if(selected)
+            {
+                size *= 1.2F;
+            }
+            renderMorphEntity(graphics, living, x, y, size);
+
+            Component name = getMorphName(variant, living);
+            int color = variant.thisVariant.identifier.equals(currentMorph.thisVariant.identifier) ? ChatFormatting.GOLD.getColor() : selected ? ChatFormatting.YELLOW.getColor() : 0xFFFFFF;
+            graphics.drawCenteredString(mc.font, name, x, y + (int)(radius * 0.19F), color);
+        }
+    }
+
+    private void drawRadialCircle(net.minecraft.client.gui.GuiGraphics graphics, int centerX, int centerY, int radius, int deadZone)
+    {
+        if(radius <= 0)
+        {
+            return;
+        }
         RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableAlphaTest();
+        RenderSystem.defaultBlendFunc();
+        RenderSystem.setShader(GameRenderer::getPositionColorShader);
 
-        double diameter = Math.min(window.getScaledWidth(), window.getScaledHeight()) * Morph.configClient.radialScale;
-        double radius = diameter / 2D;
-
-        double radialProg = EntityHelper.sineifyProgress(MathHelper.clamp((radialTime + partialTick) / RADIAL_TIME, 0F, 1F));
-        double radialDist = radius * radialProg;
-        float textScale = (float)radius / 96.375F;
-        float deadzoneScale = 0.55F;
-        float deadzoneSize = (float)radius * deadzoneScale;
-
-        double distanceFromDeadzone = MouseHelper.getMouseDistanceFromCenter(window) - deadzoneSize;
-
-        float bonusScale = MathHelper.clamp((float)(distanceFromDeadzone / (radius * (1F - deadzoneScale) * 0.5F)), 0F, 1F);
-
-        double centerX = window.getScaledWidth() / 2D;
-        double centerY = window.getScaledHeight() / 2D;
-
-        float zLevel = 0F;
-
-        int slices = mc.gameSettings.graphicFanciness == GraphicsFanciness.FAST ? 30 : 100;
-
-        stack.push();
-        stack.translate(centerX, centerY, zLevel);
-        Matrix4f matrix = stack.getLast().getMatrix();
-        RenderSystem.disableTexture();
-        Tessellator tessellator = Tessellator.getInstance();
-        BufferBuilder bufferbuilder = tessellator.getBuffer();
-        bufferbuilder.begin(GL11.GL_TRIANGLE_STRIP, DefaultVertexFormats.POSITION_COLOR);
+        Tesselator tessellator = Tesselator.getInstance();
+        BufferBuilder builder = tessellator.getBuilder();
+        builder.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        Matrix4f matrix = graphics.pose().last().pose();
+        int slices = 100;
         for(int i = 0; i <= slices; i++)
         {
-            double angle = Math.PI * 2 * i / slices;
-            bufferbuilder.pos(matrix, (float)(Math.cos(angle) * radialDist), (float)(Math.sin(angle) * radialDist), 0).color(0, 0, 0, 150).endVertex();
-            bufferbuilder.pos(matrix, (float)(Math.cos(angle) * radialDist * deadzoneScale), (float)(Math.sin(angle) * radialDist * deadzoneScale), 0).color(0, 0, 0, 150).endVertex();
+            double angle = Math.PI * 2D * i / slices;
+            float cosine = (float)Math.cos(angle);
+            float sine = (float)Math.sin(angle);
+            builder.vertex(matrix, centerX + cosine * radius, centerY + sine * radius, 0F).color(0, 0, 0, 150).endVertex();
+            builder.vertex(matrix, centerX + cosine * deadZone, centerY + sine * deadZone, 0F).color(0, 0, 0, 150).endVertex();
         }
-        tessellator.draw();
-        RenderSystem.enableTexture();
+        BufferUploader.drawWithShader(builder.end());
+    }
 
-        TranslationTextComponent catText = new TranslationTextComponent(radialMode == RadialMode.FAVOURITE ? "morph.key.favourite" : "morph.key.ability");
+    private float getEntityPreviewScale(LivingEntity living, float size)
+    {
+        EntityDimensions dimensions = living.getDimensions(Pose.STANDING);
+        float entitySize = Math.max(dimensions.width, dimensions.height) / 1.95F;
+        return 0.5F * (1F / Math.max(1F, entitySize)) * (size / 50F);
+    }
 
-        stack.push();
-        stack.translate(0F, 0F, 300F);
-        stack.scale(textScale, textScale, 1F);
-        int textWidth = mc.fontRenderer.getStringPropertyWidth(catText);
-        mc.fontRenderer.drawTextWithShadow(stack, catText, -textWidth / 2F, -mc.fontRenderer.FONT_HEIGHT / 2F, 0xFFFFFF);
-        stack.pop();
-
-        if(radialMode == RadialMode.FAVOURITE)
+    private void renderMorphEntity(net.minecraft.client.gui.GuiGraphics graphics, LivingEntity living, float x, float y, float scale)
+    {
+        if(scale <= 0F)
         {
-            PlayerEntity player = mc.player;
-
-            MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(player);
-
-            MorphVariant currentMorph;
-            if(info.isMorphed())
-            {
-                currentMorph = info.nextState.variant;
-            }
-            else
-            {
-                currentMorph = MorphVariant.createPlayerMorph(player.getGameProfile().getId(), true);
-                currentMorph.thisVariant.identifier = MorphVariant.IDENTIFIER_DEFAULT_PLAYER_STATE;
-            }
-
-            for(int i = 0; i < radialFavourites.size(); i++)
-            {
-                MorphVariant variant = radialFavourites.get(i);
-                MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(variant, player));
-
-                LivingEntity living = state.getEntityInstance(player.world, player);
-
-                boolean isSelectedIndex = isMouseOutsideRadialDeadZone(window) && i == MouseHelper.getSelectedIndex(radialFavourites.size());
-
-                EntitySize livingSize = living.getSize(Pose.STANDING);
-                float entSize = Math.max(livingSize.width, livingSize.height) / 1.95F; //1.95F = zombie height
-
-                float entScale = 0.4F * (1F / Math.max(1F, entSize)) * (float)(radialProg * textScale);
-
-                if(isSelectedIndex)
-                {
-                    entScale += 0.1F * bonusScale;
-                }
-
-                double angle = Math.toRadians(90F + (360F * i / radialFavourites.size()));
-
-                RenderSystem.pushMatrix();
-                RenderSystem.translated(0F, radialDist * 0.1F, 0F);
-                renderMorphEntity(living, centerX - (Math.cos(angle) * radialDist * 0.775F), centerY - (float)(Math.sin(angle) * radialDist * 0.775F), zLevel + 50F, entScale);
-                RenderSystem.popMatrix();
-            }
-
-            for(int i = 0; i < radialFavourites.size(); i++)
-            {
-                MorphVariant variant = radialFavourites.get(i);
-                MorphState state = morphStates.computeIfAbsent(variant, v -> new MorphState(variant, player));
-
-                LivingEntity living = state.getEntityInstance(player.world, player);
-
-                boolean isSelectedIndex = isMouseOutsideRadialDeadZone(window) && i == MouseHelper.getSelectedIndex(radialFavourites.size());
-
-                double angle = Math.toRadians(90F + (360F * i / radialFavourites.size()));
-
-                IFormattableTextComponent text;
-
-                EntityType<?> value = ForgeRegistries.ENTITIES.getValue(variant.id);
-                if(value != null)
-                {
-                    if(!living.getName().equals(value.getName())) //has a custom name
-                    {
-                        text = living.getName().deepCopy();
-                        text.setStyle(text.getStyle().setItalic(true));
-                    }
-                    else
-                    {
-                        text = new TranslationTextComponent(value.getTranslationKey());
-                    }
-                }
-                else
-                {
-                    text = new TranslationTextComponent("morph.morph.type.unknown");
-                }
-
-                if(variant.thisVariant.identifier.equals(currentMorph.thisVariant.identifier))
-                {
-                    text.setStyle(text.getStyle().setFormatting(TextFormatting.GOLD));
-                }
-                else if(isSelectedIndex)
-                {
-                    text.setStyle(text.getStyle().setFormatting(TextFormatting.YELLOW));
-                }
-                else
-                {
-                    text.setStyle(text.getStyle().setFormatting(TextFormatting.WHITE));
-                }
-
-                float scale = 0.5F * (float)(radialProg * textScale);
-                stack.push();
-                stack.translate(0F, radialDist * 0.1F + mc.fontRenderer.FONT_HEIGHT / 1.75F * textScale, 300F);
-                stack.scale(scale, scale, 1F);
-                mc.fontRenderer.drawTextWithShadow(stack, text, (float)(-(Math.cos(angle) * radialDist * 0.775F) / scale - mc.fontRenderer.getStringPropertyWidth(text) / 2F), (float)(-Math.sin(angle) * radialDist * 0.775F / scale), 0xFFFFFF);
-                stack.pop();
-            }
+            return;
         }
-
-        stack.pop();
-
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableAlphaTest();
+        int size = Mth.clamp((int)(35F * scale), 1, 60);
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, (int)x, (int)y, size, x - 25F, y - 25F, living);
     }
 
-    private void renderMorphEntity(LivingEntity livingEntity, double x, double y, double z, float scale)
+    private Component getMorphName(MorphVariant variant, LivingEntity living)
     {
-        RenderSystem.enableDepthTest();
-        RenderSystem.depthMask(true);
-
-        RenderSystem.enableRescaleNormal();
-
-        net.minecraft.client.renderer.RenderHelper.setupLevelDiffuseLighting(LIGHT_STACK.getLast().getMatrix());
-
-        RenderSystem.pushMatrix();
-        RenderSystem.translated(x, y, z);
-        RenderSystem.rotatef(-10F, 1F, 0F, 0F);
-        RenderSystem.scalef(scale, scale, scale);
-        InventoryScreen.drawEntityOnScreen(0, 0, 35, -60, 0, livingEntity);
-        RenderSystem.popMatrix();
-
-        net.minecraft.client.renderer.RenderHelper.setupGui3DDiffuseLighting();
-
-        RenderSystem.disableRescaleNormal();
-
-        RenderSystem.depthMask(false);
-        RenderSystem.disableDepthTest();
-
-        RenderSystem.enableBlend();
-        RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-        RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-        RenderSystem.enableAlphaTest();
-    }
-
-    public void preDrawBiomassBar(MatrixStack stack, float partialTick)
-    {
-        if(!barRequiresReset && (barShowTime > 0 || shouldShowBiomassBar()))
+        EntityType<?> type = ForgeRegistries.ENTITY_TYPES.getValue(variant.id);
+        if(type == null)
         {
-            barRequiresReset = true;
-            stack.push();
-            int scaledWidth = mc.getMainWindow().getScaledWidth();
-            int scaledHeight = mc.getMainWindow().getScaledHeight();
-            //Coords taken from renderExpBar
-            float prog = EntityHelper.sineifyProgress(MathHelper.clamp((barShowTime + (shouldShowBiomassBar() ? partialTick : -partialTick)) / BAR_TIME, 0F, 1F));
-            drawBiomassBar(stack, scaledWidth / 2 - 91, scaledHeight - 32 + 3, partialTick, prog);
+            return Component.translatable("morph.morph.type.unknown");
         }
-    }
-
-    public void postDrawBiomassBar(MatrixStack stack, float partialTick)
-    {
-        if(barRequiresReset)
+        Component name = type.getDescription();
+        if(living != null && !living.getName().equals(name))
         {
-            barRequiresReset = false;
-            stack.pop();
+            return living.getName().copy().withStyle(ChatFormatting.ITALIC);
         }
+        return name;
     }
 
-    public void drawBiomassBar(MatrixStack stack, int x, int y, float partialTick, float prog)
+    private MorphVariant getCurrentMorph()
     {
-        if(bindBiomassBarTexture()) //our desat texture could be created
+        MorphInfo info = MorphHandler.INSTANCE.getMorphInfo(mc.player);
+        if(info.isMorphed())
         {
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-            RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.enableAlphaTest();
-
-            Matrix4f matrix = stack.getLast().getMatrix();
-            Tessellator tessellator = Tessellator.getInstance();
-            BufferBuilder bufferbuilder = tessellator.getBuffer();
-            bufferbuilder.begin(7, DefaultVertexFormats.POSITION_COLOR_TEX);
-
-            if(barInsufficientFlash > 0)
-            {
-                float flash = Math.abs((float)Math.cos(Math.toRadians(((barInsufficientFlash - partialTick) / 5F) * 90F)));
-                addBiomassBarVertex(bufferbuilder, matrix, x, y, 0, 0F, 1F, 1F, flash, flash, prog);
-            }
-            else
-            {
-                double capacity = barCapacity.getDisplayValue(partialTick);
-                double criticalCapacity = barCriticalCapacity.getDisplayValue(partialTick);
-                double cost = barAbilityCost;
-                double current = barCurrentBiomass.getDisplayValue(partialTick) - cost;
-                double totalCapacity = capacity + criticalCapacity;
-
-                float criticalRatio = criticalCapacity > 0D ? (float)(capacity / (totalCapacity)) : 1F; //if critical > 0, we should probably draw the crit
-                float currentRatio = current <= 0 ? 0F : (float)(current > totalCapacity ? 1F : current / totalCapacity); //capped at 0 minimum
-
-                float r = 1F;
-                float g = 1F;
-                float b = 1F;
-
-                if(currentRatio < criticalRatio) //does not exceed critical mass
-                {
-                    //draw the current biomass
-                    if(currentRatio > 0F)
-                    {
-                        addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, 0F, currentRatio, r, g, b, prog);
-                    }
-
-                    //draw the background biomass
-                    addBiomassBarVertex(bufferbuilder, matrix, x, y, 0, currentRatio, criticalRatio, r, g, b, prog);
-
-                    //draw the critical background... if we have any
-                    if(criticalRatio < 1F)
-                    {
-                        addBiomassBarVertex(bufferbuilder, matrix, x, y, 0, criticalRatio, 1F, r, 0F, 0F, prog);
-                    }
-
-                    if(cost > 0D) //show the cost of the ability
-                    {
-                        float costWidth = totalCapacity <= 0 ? 0F : (float)(cost / totalCapacity);
-                        if(current < 0) //cannot afford
-                        {
-                            addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, currentRatio, Math.min(currentRatio + costWidth, 1.0F), r, 0F, 0F, (float)Math.abs(Math.sin(Math.toRadians(((iChunUtil.eventHandlerClient.ticks + partialTick) / 10F) * 90F))));
-                        }
-                        else
-                        {
-                            addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, currentRatio, Math.min(currentRatio + costWidth, 1.0F), r, g, b, (float)Math.abs(Math.sin(Math.toRadians(((iChunUtil.eventHandlerClient.ticks + partialTick) / 10F) * 90F))));
-                        }
-                    }
-                }
-                else
-                {
-                    //draw the normal biomass
-                    addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, 0F, criticalRatio, r, g, b, prog);
-
-                    //draw the biomass in critical mass
-                    addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, criticalRatio, currentRatio, r, 0F, 0F, prog);  //TODO critical mass pulsation??
-
-                    //draw the critical background
-                    addBiomassBarVertex(bufferbuilder, matrix, x, y, 0, currentRatio, 1F, r, 0F, 0F, prog);
-
-                    if(cost > 0D) //show the cost of the ability
-                    {
-                        float costWidth = totalCapacity <= 0 ? 0F : (float)(cost / totalCapacity);
-                        //current ratio is already over critical ratio, we can definitely afford it, and we'll stay in critical mass, so flash it red
-                        addBiomassBarVertex(bufferbuilder, matrix, x, y, 5, currentRatio, Math.min(currentRatio + costWidth, 1.0F), r, 0F, 0F, (float)Math.abs(Math.sin(Math.toRadians(((iChunUtil.eventHandlerClient.ticks + partialTick) / 10F) * 90F))));
-                    }
-                }
-            }
-            tessellator.draw();
-
-            RenderSystem.enableBlend();
-            RenderSystem.blendFuncSeparate(GL11.GL_SRC_ALPHA, GL11.GL_ONE_MINUS_SRC_ALPHA, 1, 0);
-            RenderSystem.color4f(1.0F, 1.0F, 1.0F, 1.0F);
-            RenderSystem.enableAlphaTest();
-
-            stack.translate(0F, -6F * prog, 0F);
+            return info.nextState.variant;
         }
+        MorphVariant currentMorph = MorphVariant.createPlayerMorph(mc.player.getGameProfile().getId(), true);
+        currentMorph.thisVariant.identifier = MorphVariant.IDENTIFIER_DEFAULT_PLAYER_STATE;
+        return currentMorph;
     }
 
-    private void addBiomassBarVertex(BufferBuilder bufferbuilder, Matrix4f matrix, int x, int y, int heightOffset, float start, float end, float r, float g, float b, float a)
+    private boolean isMouseOutsideRadialDeadZone(Window window)
     {
-        int z = -90; //set by ingamegui, it's at our inject point.
-
-        int barWidth = 182;
-        int barHeight = 5;
-
-        float x1 = x + barWidth * start;
-        float x2 = x + barWidth * end;
-
-        int y2 = y + barHeight;
-
-        float uWidth = barWidth / 256F;
-
-        float u1 = uWidth * start;
-        float u2 = uWidth * end;
-
-        float v1 = (64 + heightOffset) / 256F;
-        float v2 = (64 + heightOffset + barHeight) / 256F;
-
-        bufferbuilder.pos(matrix, x1, (float)y2, (float)z).color(r, g, b, a).tex(u1, v2).endVertex();
-        bufferbuilder.pos(matrix, x2, (float)y2, (float)z).color(r, g, b, a).tex(u2, v2).endVertex();
-        bufferbuilder.pos(matrix, x2, (float)y , (float)z).color(r, g, b, a).tex(u2, v1).endVertex();
-        bufferbuilder.pos(matrix, x1, (float)y , (float)z).color(r, g, b, a).tex(u1, v1).endVertex();
-    }
-
-    private boolean bindBiomassBarTexture()
-    {
-        if(barTexture == null && !barTextureGenerated)
-        {
-            barTextureGenerated = true;
-
-            //Copied from SimpleTexture
-            try(SimpleTexture.TextureData textureData = SimpleTexture.TextureData.getTextureData(mc.getResourceManager(), AbstractGui.GUI_ICONS_LOCATION))
-            {
-                textureData.checkException();
-
-                NativeImage image = textureData.getNativeImage();
-
-                for(int x = 0; x < image.getWidth(); x++)
-                {
-                    for(int y = 0; y < image.getHeight(); y++)
-                    {
-                        int clr = image.getPixelRGBA(x, y); //Actually ARGB
-                        if((clr >> 24 & 0xff) > 0) //not invisible
-                        {
-                            float[] hsb = Color.RGBtoHSB(clr >> 16 & 0xff, clr >> 8 & 0xff, clr & 0xff, null);
-                            hsb[1] = 0F; //set the saturation to 0
-                            image.setPixelRGBA(x, y, ((clr >> 24 & 0xff) << 24) | (Color.HSBtoRGB(hsb[0], hsb[1], hsb[2]) & 0xffffff));
-                        }
-                    }
-                }
-
-                barTexture = new NativeImageTexture(image);
-
-                mc.getTextureManager().loadTexture(barTexture.getResourceLocation(), barTexture);
-            }
-            catch(IOException e)
-            {
-                Morph.LOGGER.error("Error creating Icon texture data!");
-                e.printStackTrace();
-            }
-        }
-
-        if(barTexture != null)
-        {
-            mc.getTextureManager().bindTexture(barTexture.getResourceLocation());
-
-            return true;
-        }
-
-        return false;
-    }
-
-    private boolean isMouseOutsideRadialDeadZone(MainWindow window)
-    {
-        double diameter = Math.min(window.getScaledWidth(), window.getScaledHeight()) * Morph.configClient.radialScale;
+        double diameter = Math.min(window.getGuiScaledWidth(), window.getGuiScaledHeight()) * Morph.configClient.radialScale;
         double deadZoneBorder = diameter / 2D * 0.55F;
 
         return MouseHelper.getMouseDistanceFromCenter(window) > deadZoneBorder;
@@ -1250,23 +798,6 @@ public class HudHandler
     private boolean shouldRenderSelector()
     {
         return showSelector || showTime > 0;
-    }
-
-    private boolean shouldShowBiomassBar()
-    {
-        return Morph.configClient.biomassBarMode == 1 && biomassBarRequiresUpdate() || Morph.configClient.biomassBarMode == 2;
-    }
-
-    private boolean biomassBarRequiresUpdate()
-    {
-        return barCapacity.requiresUpdate() || barCriticalCapacity.requiresUpdate() || barCurrentBiomass.requiresUpdate() || barAbilityCost > 0D || barInsufficientFlash > 0;
-    }
-
-    public void updateBiomass(PlayerMorphData morphData)
-    {
-        barCapacity.updateTarget(morphData.getBiomassUpgradeValue(Upgrades.ID_BIOMASS_CAPACITY));
-        barCriticalCapacity.updateTarget(morphData.getBiomassUpgradeValue(Upgrades.ID_BIOMASS_CRITICAL_CAPACITY));
-        barCurrentBiomass.updateTarget(morphData.biomass);
     }
 
     public void clean()
@@ -1290,9 +821,9 @@ public class HudHandler
     {
         if(event.phase == TickEvent.Phase.START)
         {
-            if((showSelector || showRadial) && mc.currentScreen instanceof IngameMenuScreen)
+            if((showSelector || showRadial) && mc.screen instanceof PauseScreen)
             {
-                mc.displayGuiScreen(null);
+                mc.setScreen(null);
 
                 if(showSelector)
                 {
@@ -1316,41 +847,41 @@ public class HudHandler
     }
 
     @SubscribeEvent
-    public void onIngameGuiPre(RenderGameOverlayEvent.Pre event)
+    public void onIngameGuiPre(RenderGuiOverlayEvent.Pre event)
     {
-        if(event.getType() == RenderGameOverlayEvent.ElementType.CROSSHAIRS && showRadial)
+        if(event.getOverlay().id().equals(VanillaGuiOverlay.CROSSHAIR.id()) && showRadial)
         {
             event.setCanceled(true);
         }
     }
 
     @SubscribeEvent
-    public void onIngameGuiPost(RenderGameOverlayEvent.Post event)
+    public void onIngameGuiPost(RenderGuiOverlayEvent.Post event)
     {
-        if(event.getType() == RenderGameOverlayEvent.ElementType.ALL) //we render our selector here
+        if(event.getOverlay().id().equals(VanillaGuiOverlay.HOTBAR.id())) //we render our selector here
         {
             if(shouldRenderSelector())
             {
-                drawSelector(event.getMatrixStack(), event.getPartialTicks(), event.getWindow());
+                drawSelector(event.getGuiGraphics(), event.getPartialTick(), event.getWindow());
             }
             if(showRadial)
             {
-                drawRadial(event.getMatrixStack(), event.getPartialTicks(), event.getWindow());
+                drawRadial(event.getGuiGraphics(), event.getPartialTick(), event.getWindow());
             }
         }
     }
 
     @SubscribeEvent
-    public void onWorldUnload(WorldEvent.Unload event)
+    public void onWorldUnload(LevelEvent.Unload event)
     {
-        if(event.getWorld().isRemote())
+        if(event.getLevel().isClientSide())
         {
             clean();
         }
     }
 
     @SubscribeEvent
-    public void onRawMouseInput(InputEvent.RawMouseEvent event)
+    public void onRawMouseInput(InputEvent.MouseButton.Pre event)
     {
         if(Morph.configClient.selectorAllowMouseControl && event.getAction() == GLFW.GLFW_PRESS)
         {
@@ -1388,7 +919,7 @@ public class HudHandler
     }
 
     @SubscribeEvent
-    public void onMouseScroll(InputEvent.MouseScrollEvent event)
+    public void onMouseScroll(InputEvent.MouseScrollingEvent event)
     {
         if(Morph.configClient.selectorAllowMouseControl && showSelector && event.getScrollDelta() != 0)
         {
@@ -1400,57 +931,6 @@ public class HudHandler
 
     public enum RadialMode
     {
-        FAVOURITE,
-        ABILITY
-    }
-
-    private static class BiomassValue
-    {
-        private double target;
-        private double current;
-        private double last;
-
-        private BiomassValue(double value)
-        {
-            set(value);
-        }
-
-        private void set(double value)
-        {
-            target = current = last = value;
-        }
-
-        private void updateTarget(double value)
-        {
-            target = value;
-        }
-
-        private void tick()
-        {
-            last = current;
-
-            if(current != target)
-            {
-                if(Math.abs(current - target) < 0.01F)
-                {
-                    current = target;
-                }
-                else
-                {
-                    current += (target - current) * 0.3F;
-                }
-            }
-        }
-
-        private boolean requiresUpdate()
-        {
-            return current != target;
-        }
-
-        private double getDisplayValue(float partialTick)
-        {
-            return last + (current - last) * partialTick;
-        }
-        //TODO requires update
+        FAVOURITE
     }
 }

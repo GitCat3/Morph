@@ -5,10 +5,10 @@ import me.ichun.mods.morph.api.morph.MorphVariant;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.morph.MorphHandler;
 import me.ichun.mods.morph.common.morph.save.PlayerMorphData;
-import net.minecraft.nbt.CompoundNBT;
-import net.minecraft.network.PacketBuffer;
-import net.minecraftforge.fml.network.NetworkEvent;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.FriendlyByteBuf;
 
+import java.util.Optional;
 public class PacketMorphInput extends AbstractPacket
 {
     public String identifier;
@@ -27,28 +27,32 @@ public class PacketMorphInput extends AbstractPacket
     }
 
     @Override
-    public void writeTo(PacketBuffer buf)
+    public void writeTo(FriendlyByteBuf buf)
     {
-        buf.writeString(identifier);
+        buf.writeUtf(identifier);
         buf.writeBoolean(inputFavourite);
         buf.writeBoolean(isFavourite);
         buf.writeBoolean(isDelete);
     }
 
     @Override
-    public void readFrom(PacketBuffer buf)
+    public void readFrom(FriendlyByteBuf buf)
     {
-        identifier = readString(buf);
+        identifier = buf.readUtf();
         inputFavourite = buf.readBoolean();
         isFavourite = buf.readBoolean();
         isDelete = buf.readBoolean();
     }
 
     @Override
-    public void process(NetworkEvent.Context context)
+    public Optional<Runnable> process(net.minecraft.world.entity.player.Player player)
     {
-        context.enqueueWork(() -> {
-            PlayerMorphData morphData = MorphHandler.INSTANCE.getPlayerMorphData(context.getSender());
+        if(!(player instanceof net.minecraft.server.level.ServerPlayer serverPlayer))
+        {
+            return Optional.empty();
+        }
+        return Optional.of(() -> {
+            PlayerMorphData morphData = MorphHandler.INSTANCE.getPlayerMorphData(serverPlayer);
             for(MorphVariant morph : morphData.morphs)
             {
                 MorphVariant.Variant variant = morph.getVariantById(identifier);
@@ -58,22 +62,22 @@ public class PacketMorphInput extends AbstractPacket
                     {
                         variant.isFavourite = isFavourite;
 
-                        MorphHandler.INSTANCE.getSaveData().markDirty();
+                        MorphHandler.INSTANCE.getSaveData().setDirty();
                     }
                     else if(isDelete)
                     {
                         if(MorphHandler.INSTANCE.getMorphModeName().equals("classic") && morph.removeVariant(variant))
                         {
-                            MorphHandler.INSTANCE.getSaveData().markDirty();
+                            MorphHandler.INSTANCE.getSaveData().setDirty();
 
-                            Morph.channel.sendTo(new PacketUpdateMorph(morph.write(new CompoundNBT())), context.getSender());
+                            Morph.channel.sendTo(new PacketUpdateMorph(morph.write(new CompoundTag())), serverPlayer);
                         }
                     }
                     else
                     {
-                        if(MorphHandler.INSTANCE.canMorph(context.getSender()))
+                        if(MorphHandler.INSTANCE.canMorph(serverPlayer))
                         {
-                            MorphHandler.INSTANCE.morphTo(context.getSender(), morph.getAsVariant(variant));
+                            MorphHandler.INSTANCE.morphTo(serverPlayer, morph.getAsVariant(variant));
                         }
                     }
 

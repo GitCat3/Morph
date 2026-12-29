@@ -6,7 +6,6 @@ public class MorphLoadResourceEvent extends Event
 {
     public enum Type
     {
-        BIOMASS,
         HAND,
         MOB,
         NBT

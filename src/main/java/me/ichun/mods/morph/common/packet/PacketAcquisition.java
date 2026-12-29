@@ -1,17 +1,17 @@
 package me.ichun.mods.morph.common.packet;
 
-import me.ichun.mods.ichunutil.common.entity.util.EntityHelper;
+import me.ichun.mods.ichunutil.common.entity.EntityHelper;
 import me.ichun.mods.ichunutil.common.network.AbstractPacket;
 import me.ichun.mods.morph.client.entity.EntityAcquisition;
 import me.ichun.mods.morph.common.Morph;
 import net.minecraft.client.Minecraft;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.network.PacketBuffer;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.fml.network.NetworkEvent;
 
+import java.util.Optional;
 public class PacketAcquisition extends AbstractPacket
 {
     public int originId;
@@ -29,7 +29,7 @@ public class PacketAcquisition extends AbstractPacket
     }
 
     @Override
-    public void writeTo(PacketBuffer buf)
+    public void writeTo(FriendlyByteBuf buf)
     {
         buf.writeInt(originId);
         buf.writeInt(acquiredId);
@@ -37,7 +37,7 @@ public class PacketAcquisition extends AbstractPacket
     }
 
     @Override
-    public void readFrom(PacketBuffer buf)
+    public void readFrom(FriendlyByteBuf buf)
     {
         originId = buf.readInt();
         acquiredId = buf.readInt();
@@ -45,47 +45,38 @@ public class PacketAcquisition extends AbstractPacket
     }
 
     @Override
-    public void process(NetworkEvent.Context context)
+    public Optional<Runnable> process(net.minecraft.world.entity.player.Player player)
     {
         if(isMorphAcquisition && (Morph.configClient.acquisitionPlayAnimation == 1 || Morph.configClient.acquisitionPlayAnimation == 3)|| !isMorphAcquisition && Morph.configClient.acquisitionPlayAnimation >= 2)
         {
-            handleClient(context);
+            return Optional.of(this::handleClient);
         }
+        return Optional.empty();
     }
 
     @OnlyIn(Dist.CLIENT)
-    private void handleClient(NetworkEvent.Context context)
+    private void handleClient()
     {
-        context.enqueueWork(() -> {
-            Minecraft mc = Minecraft.getInstance();
-            Entity origin = mc.world.getEntityByID(originId);
-            Entity acquired = mc.world.getEntityByID(acquiredId);
+        Minecraft mc = Minecraft.getInstance();
+        Entity origin = mc.level.getEntity(originId);
+        Entity acquired = mc.level.getEntity(acquiredId);
 
-            if(origin instanceof LivingEntity && acquired instanceof LivingEntity)
+        if(origin instanceof LivingEntity && acquired instanceof LivingEntity)
+        {
+            LivingEntity livingAcquired = (LivingEntity)acquired;
+            EntityAcquisition ent = Morph.EntityTypes.ACQUISITION.get().create(mc.level).setTargets((LivingEntity)origin, livingAcquired, isMorphAcquisition);
+            mc.level.putNonPlayerEntity(ent.getId(), ent);
+            if(livingAcquired != mc.player)
             {
-                LivingEntity livingAcquired = (LivingEntity)acquired;
-                EntityAcquisition ent = Morph.EntityTypes.ACQUISITION.create(mc.world).setTargets((LivingEntity)origin, livingAcquired, isMorphAcquisition);
-                mc.world.addEntity(ent.getEntityId(), ent);
-                if(livingAcquired != mc.player)
-                {
-                    livingAcquired.remove(false);
-                }
-                else
-                {
-                    EntityHelper.faceEntity(livingAcquired, origin, 360F, 360F);
-                }
-
-                //block the hurt overlay/death rotation
-                acquired.setLocationAndAngles(acquired.getPosX(), acquired.getPosY(), acquired.getPosZ(), acquired.rotationYaw, acquired.rotationPitch);
-                livingAcquired.prevRenderYawOffset = livingAcquired.renderYawOffset;
-                livingAcquired.prevSwingProgress = livingAcquired.swingProgress;
-                livingAcquired.prevLimbSwingAmount = livingAcquired.limbSwingAmount;
-                livingAcquired.prevRotationYawHead = livingAcquired.rotationYawHead;
-                livingAcquired.prevRotationYaw = livingAcquired.rotationYaw;
-                livingAcquired.prevRotationPitch = livingAcquired.rotationPitch;
-                livingAcquired.deathTime = 0;
-                livingAcquired.hurtTime = 0;
+                livingAcquired.remove(Entity.RemovalReason.DISCARDED);
             }
-        });
+            else
+            {
+                livingAcquired.lookAt(net.minecraft.commands.arguments.EntityAnchorArgument.Anchor.EYES, origin.position());
+            }
+
+            livingAcquired.deathTime = 0;
+            livingAcquired.hurtTime = 0;
+        }
     }
 }

@@ -1,9 +1,9 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.client.resources.I18n;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.client.resources.language.I18n;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 import net.minecraftforge.common.MinecraftForge;
@@ -21,7 +21,7 @@ public abstract class Trait<T extends Trait> implements Comparable<T>
     public Double purchaseCost;
     public Boolean hidden;
 
-    public transient PlayerEntity player;
+    public transient Player player;
     public transient ArrayList<Trait<?>> stateTraits;
     @Nullable
     public transient LivingEntity livingInstance;
@@ -85,6 +85,43 @@ public abstract class Trait<T extends Trait> implements Comparable<T>
 
     public ResourceLocation texIcon()
     {
+        if(type == null)
+        {
+            return null;
+        }
+
+        String icon = switch(type)
+        {
+            case "traitFallNegate", "abilitySlowFall" -> "fall_negate";
+            case "traitFloat" -> "float";
+            case "traitHostile" -> "hostile";
+            case "traitImmunityFire" -> "fire_immunity";
+            case "traitSink" -> "sink";
+            case "traitWaterSensitivity" -> "water_allergy";
+            case "traitIntimidate" -> "fear";
+            case "traitStepHeight" -> "step";
+            case "traitSwimmer" -> "swim";
+            case "traitSunburn" -> "sunburn";
+            case "abilityClimb" -> "climb";
+            case "abilityFlight", "abilityFlightFlap" -> "fly";
+            case "traitEffectResistance" -> getEffectResistanceIcon();
+            default -> null;
+        };
+        return icon == null ? null : new ResourceLocation("morph", "textures/icon/" + icon + ".png");
+    }
+
+    @Nullable
+    private String getEffectResistanceIcon()
+    {
+        if(this instanceof EffectResistanceTrait resistance)
+        {
+            return switch(resistance.effectId == null ? "" : resistance.effectId)
+            {
+                case "minecraft:poison" -> "poison_resistance";
+                case "minecraft:wither" -> "wither_resistance";
+                default -> null;
+            };
+        }
         return null;
     }
     //END IN-GAME INFO
@@ -117,6 +154,6 @@ public abstract class Trait<T extends Trait> implements Comparable<T>
     @OnlyIn(Dist.CLIENT)
     private int compareTranslatedName(T o)
     {
-        return I18n.format(getTranslationKeyRoot() + ".name").compareTo(I18n.format(o.getTranslationKeyRoot() + ".name"));
+        return I18n.get(getTranslationKeyRoot() + ".name").compareTo(I18n.get(o.getTranslationKeyRoot() + ".name"));
     }
 }

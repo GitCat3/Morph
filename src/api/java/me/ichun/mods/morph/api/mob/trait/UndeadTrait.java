@@ -1,9 +1,9 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.potion.EffectInstance;
-import net.minecraft.potion.Effects;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
 import net.minecraft.tags.FluidTags;
-import net.minecraftforge.event.entity.living.PotionEvent;
+import net.minecraftforge.event.entity.living.MobEffectEvent;
 import net.minecraftforge.eventbus.api.Event;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -26,30 +26,30 @@ public class UndeadTrait extends Trait<UndeadTrait>
         if(lastStrength == 1F)
         {
             //Remove potions
-            EffectInstance potion = player.getActivePotionEffect(Effects.REGENERATION);
+            MobEffectInstance potion = player.getEffect(MobEffects.REGENERATION);
             if(potion != null)
             {
-                player.removePotionEffect(Effects.REGENERATION);
+                player.removeEffect(MobEffects.REGENERATION);
             }
-            potion = player.getActivePotionEffect(Effects.POISON);
+            potion = player.getEffect(MobEffects.POISON);
             if(potion != null)
             {
-                player.removePotionEffect(Effects.POISON);
+                player.removeEffect(MobEffects.POISON);
             }
 
 
             //Breathe underwater
             if(air == -100)
             {
-                air = player.getAir();
+                air = player.getAirSupply();
             }
 
             //if the player is in water, add air
-            if (player.areEyesInFluid(FluidTags.WATER))
+            if (player.isEyeInFluid(FluidTags.WATER))
             {
                 //Taken from determineNextAir in LivingEntity
-                air = Math.min(air + 4, player.getMaxAir());
-                player.setAir(air);
+                air = Math.min(air + 4, player.getMaxAirSupply());
+                player.setAirSupply(air);
             }
 
         }
@@ -62,9 +62,9 @@ public class UndeadTrait extends Trait<UndeadTrait>
     }
 
     @SubscribeEvent
-    public void onPotionApplicable(PotionEvent.PotionApplicableEvent event)
+    public void onPotionApplicable(MobEffectEvent.Applicable event)
     {
-        if(lastStrength == 1F && event.getEntityLiving() == player && (event.getPotionEffect().getPotion() == Effects.REGENERATION || event.getPotionEffect().getPotion() == Effects.POISON))
+        if(lastStrength == 1F && event.getEntity() == player && (event.getEffectInstance().getEffect() == MobEffects.REGENERATION || event.getEffectInstance().getEffect() == MobEffects.POISON))
         {
             event.setResult(Event.Result.DENY);
         }

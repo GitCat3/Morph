@@ -3,9 +3,9 @@ package me.ichun.mods.morph.api.mob.trait.ability;
 import me.ichun.mods.morph.api.MorphApi;
 import me.ichun.mods.morph.api.mob.trait.IEventBusRequired;
 import me.ichun.mods.morph.api.mob.trait.Trait;
-import net.minecraft.potion.Effect;
-import net.minecraft.potion.EffectInstance;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.effect.MobEffect;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.event.entity.living.LivingAttackEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 import net.minecraftforge.registries.ForgeRegistries;
@@ -17,7 +17,7 @@ public class EffectAttackAbility extends Ability<EffectAttackAbility>
     public Integer duration;
     public Integer amplifier;
 
-    public transient Effect effectObj;
+    public transient MobEffect effectObj;
     public transient float lastStrength = 0F;
 
     public EffectAttackAbility()
@@ -31,7 +31,7 @@ public class EffectAttackAbility extends Ability<EffectAttackAbility>
         if(effectId != null)
         {
             ResourceLocation effectRL = new ResourceLocation(effectId);
-            Effect theEffect = ForgeRegistries.POTIONS.getValue(effectRL);
+            MobEffect theEffect = ForgeRegistries.MOB_EFFECTS.getValue(effectRL);
             if(theEffect != null)
             {
                 effectObj = theEffect;
@@ -67,9 +67,9 @@ public class EffectAttackAbility extends Ability<EffectAttackAbility>
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent event)
     {
-        if(lastStrength == 1F && event.getSource().getImmediateSource() == player && MorphApi.getApiImpl().canUseAbility(player, this))
+        if(lastStrength == 1F && event.getSource().getDirectEntity() == player && MorphApi.getApiImpl().canUseAbility(player, this))
         {
-            event.getEntityLiving().addPotionEffect(new EffectInstance(effectObj, duration != null ? duration : 200, amplifier != null ? amplifier: 0));
+            event.getEntity().addEffect(new MobEffectInstance(effectObj, duration != null ? duration : 200, amplifier != null ? amplifier: 0));
         }
     }
 }

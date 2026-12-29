@@ -1,8 +1,8 @@
 package me.ichun.mods.morph.mixin;
 
-import net.minecraft.block.BlockState;
-import net.minecraft.entity.Entity;
-import net.minecraft.util.math.BlockPos;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.core.BlockPos;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.gen.Invoker;
 
@@ -15,6 +15,4 @@ public interface EntityInvokerMixin
     @Invoker
     void callPlaySwimSound(float volume);
 
-    @Invoker
-    float callPlayFlySound(float volume);
 }

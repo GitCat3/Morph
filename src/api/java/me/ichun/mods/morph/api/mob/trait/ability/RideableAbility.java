@@ -2,11 +2,11 @@ package me.ichun.mods.morph.api.mob.trait.ability;
 
 import me.ichun.mods.morph.api.mob.trait.IEventBusRequired;
 import me.ichun.mods.morph.api.mob.trait.Trait;
-import net.minecraft.entity.Entity;
-import net.minecraft.entity.IEquipable;
-import net.minecraft.entity.player.ServerPlayerEntity;
-import net.minecraft.network.play.server.SSetPassengersPacket;
-import net.minecraft.util.ActionResultType;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.Saddleable;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.network.protocol.game.ClientboundSetPassengersPacket;
+import net.minecraft.world.InteractionResult;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
@@ -25,15 +25,15 @@ public class RideableAbility extends Ability<RideableAbility>
     @Override
     public void tick(float strength)
     {
-        if(lastStrength == 1F && strength != 1F || player.isSneaking()) //demorphing
+        if(lastStrength == 1F && strength != 1F || player.isShiftKeyDown()) //demorphing
         {
-            player.removePassengers();
+            player.ejectPassengers();
         }
         else if(livingInstance != null)
         {
             for(Entity passenger : player.getPassengers())
             {
-                livingInstance.updatePassenger(passenger);
+                livingInstance.positionRider(passenger);
             }
         }
         lastStrength = strength;
@@ -67,18 +67,18 @@ public class RideableAbility extends Ability<RideableAbility>
     @SubscribeEvent
     public void onEntityInteract(PlayerInteractEvent.EntityInteract event)
     {
-        if(lastStrength == 1F && event.getPlayer().ridingEntity == null && event.getTarget() == player && event.getTarget().getPassengers().isEmpty())
+        if(lastStrength == 1F && event.getEntity().getVehicle() == null && event.getTarget() == player && event.getTarget().getPassengers().isEmpty())
         {
-            if((!(requiresSaddle != null && requiresSaddle) || livingInstance instanceof IEquipable && ((IEquipable)livingInstance).isHorseSaddled()) && event.getPlayer().startRiding(player))
+            if((!(requiresSaddle != null && requiresSaddle) || livingInstance instanceof Saddleable && ((Saddleable)livingInstance).isSaddled()) && event.getEntity().startRiding(player))
             {
-                event.setCancellationResult(ActionResultType.SUCCESS);
+                event.setCancellationResult(InteractionResult.SUCCESS);
                 event.setCanceled(true);
 
                 //We have to tell the ridden player that someone's riding 'em
-                if(!event.getTarget().world.isRemote)
+                if(!event.getTarget().level().isClientSide)
                 {
-                    ServerPlayerEntity targetPlayer = (ServerPlayerEntity)event.getTarget();
-                    targetPlayer.connection.sendPacket(new SSetPassengersPacket(targetPlayer));
+                    ServerPlayer targetPlayer = (ServerPlayer)event.getTarget();
+                    targetPlayer.connection.send(new ClientboundSetPassengersPacket(targetPlayer));
                 }
             }
         }

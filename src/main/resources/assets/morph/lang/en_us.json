@@ -2,9 +2,6 @@
   "config.morph.cat.morph.name": "Morph Ability",
   "config.morph.cat.morph.desc": "Options for the morph ability.",
 
-  "config.morph.cat.biomass.name": "Biomass Ability",
-  "config.morph.cat.biomass.desc": "Options for the biomass ability. These configs only have effect in DEFAULT mode, which has been disabled until said mode is finished.",
-
   "config.morph.cat.morphMode.name": "Morph Modes",
   "config.morph.cat.morphMode.desc": "Specific options for specific morph modes.",
 
@@ -22,27 +19,16 @@
   "config.morph.prop.silentMorphs.name": "Silent Morphs",
   "config.morph.prop.silentMorphs.desc": "Set the morph entity instance to silent, this disables ambient noise and any sound the morph makes.",
 
-  "config.morph.prop.biomassValue.name": "Biomass Value",
-  "config.morph.prop.biomassValue.desc": "How much of the entity volume is considered their mass.",
-  "config.morph.prop.biomassBypassAdvancement.name": "Bypass Biomass Advancement",
-  "config.morph.prop.biomassBypassAdvancement.desc": "Enable the Biomass ability without requiring the advancement to unlock it?",
-
   "config.morph.prop.disabledMobs.name": "Disabled Mobs",
-  "config.morph.prop.disabledMobs.desc": "Resource Location name for Mob types you cannot acquire biomass or morphs from. Uses Regex matching.",
+  "config.morph.prop.disabledMobs.desc": "Resource Location name for Mob types you cannot acquire morphs from. Uses Regex matching.",
   "config.morph.prop.morphMode.name": "Morph Game Mode",
-  "config.morph.prop.morphMode.desc": "The mode the mod runs in. Accepts CLASSIC, COMMAND_ONLY, DISGUISE.\n\nCLASSIC: Old Morph as we know and love: Kill a mob, acquire it.\nCOMMAND_ONLY: Players can only acquire morphs or morph when the /morph command is used by ops.\nDISGUISE: Killing a mob morphs you into the mob you just killed.\nDEFAULT: Disabled until it has been finished.",
-  "config.morph.prop.biomassSkinWhilstInvisible.name": "Biomass Skin Whilst Invisible",
-  "config.morph.prop.biomassSkinWhilstInvisible.desc": "The Biomass Skin is meant to show during invisibility. Turning this off disables that.",
+  "config.morph.prop.morphMode.desc": "The mode the mod runs in. Accepts CLASSIC, COMMAND_ONLY, DISGUISE.\n\nCLASSIC: Old Morph as we know and love: Kill a mob, acquire it.\nCOMMAND_ONLY: Players can only acquire morphs or morph when the /morph command is used by ops.\nDISGUISE: Killing a mob morphs you into the mob you just killed.",
 
   "config.morph.prop.commandAllowSelector.name": "COMMAND_ONLY: Allow Selector",
   "config.morph.prop.commandAllowSelector.desc": "Allows the selector to be used in COMMAND_ONLY mode. This lets the player morph freely from morphs that have been given to them.",
   "config.morph.prop.classicUpgradeTraits.name": "CLASSIC: Upgrade Traits",
   "config.morph.prop.classicUpgradeTraits.desc": "Upgrades traits to the highest upgrade available for the morph. This, for example, will convert the bat's flapping flight ability to creative-mode flight ability.",
 
-  "config.morph.prop.biomassFilterType.name": "Biomass - Filter Type",
-  "config.morph.prop.biomassFilterType.desc": "Toggle between an allow-list or deny-list for biomass.",
-  "config.morph.prop.biomassFilterNames.name": "Biomass - Filter Names",
-  "config.morph.prop.biomassFilterNames.desc": "Name of players in the filter list.",
   "config.morph.prop.morphFilterType.name": "Morph - Filter Type",
   "config.morph.prop.morphFilterType.desc": "Toggle between an allow-list or deny-list for morphing.",
   "config.morph.prop.morphFilterNames.name": "Morph - Filter Names",
@@ -61,7 +47,7 @@
   "config.morph.prop.radialScale.name": "Radial Menu - Scale",
   "config.morph.prop.radialScale.desc": "The scale of the radial menu, in ratio to the size of the game.",
   "config.morph.prop.acquisitionPlayAnimation.name": "Acquisition - Play Animation",
-  "config.morph.prop.acquisitionPlayAnimation.desc": "Plays the \"acquisition\" animation. 0 = Disable, 1 = Morph only, 2 = Biomass only, 3 = Biomass and Morph",
+  "config.morph.prop.acquisitionPlayAnimation.desc": "Plays the \"acquisition\" animation. 0 = Disable, 1 = Morph only",
   "config.morph.prop.acquisitionTendrilMaxChild.name": "Acquisition - Max Tendril Parts",
   "config.morph.prop.acquisitionTendrilMaxChild.desc": "The (approximate) maximum part count for a tendril. Also partially dictates the length (in ticks) of the animation. Higher = More parts, slower animation, Lower = Less parts, faster animation.",
   "config.morph.prop.acquisitionTendrilPartOpacity.name": "Acquisition - Tendril Opacity",
@@ -70,8 +56,6 @@
   "config.morph.prop.morphAllowHandOverride.desc": "Enable overriding the hand render with a (compatible) morph hand? Disable if you have crashing issues/conflicts with other mods.",
   "config.morph.prop.morphDisableRidingPlayerRenderInFirstPerson.name": "Disable Riding Players Renders in First Person",
   "config.morph.prop.morphDisableRidingPlayerRenderInFirstPerson.desc": "This disables rendering players that is riding the camera entity when in First Person.",
-  "config.morph.prop.biomassBarMode.name": "Biomass Bar Mode",
-  "config.morph.prop.biomassBarMode.desc": "How should we show the Biomass Bar? 0 = Disabled, 1 = When there's an update, 2 = Always",
   "config.morph.prop.guiMinecraftStyle.name": "Render GUI in Minecraft Style",
   "config.morph.prop.guiMinecraftStyle.desc": "Do we render the GUI in Minecraft Style (as opposed to Boxes & Stuff style)? 1 = Vanilla Style, 2 = Texture Pack Style",
 
@@ -109,21 +93,13 @@
   "morph.key.selectorLeft": "Selector Left",
   "morph.key.selectorRight": "Selector Right",
   "morph.key.favourite": "Favorites",
-  "morph.key.ability": "Abilities (DISABLED)",
-  "morph.key.biomass": "Biomass Menu (DISABLED)",
 
   "morph.morph.type.unknown": "Unknown",
 
-  "morph.gui.workspace.title": "Biomass Menu",
-  "morph.gui.window.header": "Biomass Bar Info",
-  "morph.gui.window.sidebar": "Biomass Menu Navigation",
-  "morph.gui.scene.biomassUpgrades.title": "Upgrades",
-  "morph.gui.scene.biomassAbilities.title": "Abilities",
+  "morph.gui.workspace.title": "Morph Menu",
+  "morph.gui.window.header": "Morph Info",
+  "morph.gui.window.sidebar": "Morph Menu Navigation",
   "morph.gui.scene.morphs.title": "Morphs",
-
-  "morph.gui.text.weight.tooltip": "%1$s kg is %2$s lb for you imperial folk.",
-
-  "morph.gui.button.upgrade": "Upgrade",
 
   "morph.gui.workspace.nbt.title": "NBT Modifier Generator",
   "morph.gui.workspace.nbt.help": "Generate an NBT Modifier for an existing entity.\n\nDo your best to only keep NBT Keys that affect the appearance of the entity.\n\nHover over elements and the tooltips will help.\n\nSHIFT-Click this button to open the export folder.",
@@ -146,7 +122,7 @@
   "morph.gui.workspace.nbt.classRequired": "You need to select a class level (For Class) to export to.",
 
   "morph.gui.workspace.mobData.title": "Mob Data Generator",
-  "morph.gui.workspace.mobData.help": "Generate Mob Data (biomass stats & traits) for a morph.\n\nHover over elements and the tooltips will help.\n\nSHIFT-Click this button to open the export folder.",
+  "morph.gui.workspace.mobData.help": "Generate Mob Data (traits) for a morph.\n\nHover over elements and the tooltips will help.\n\nSHIFT-Click this button to open the export folder.",
   "morph.gui.workspace.mobData.morphs": "Morphs",
   "morph.gui.workspace.mobData.selectAMorph": "Select A Morph",
   "morph.gui.workspace.mobData.traits": "Traits",
@@ -155,9 +131,6 @@
   "morph.gui.workspace.mobData.type": "Type: %s",
 
   "morph.gui.workspace.resources.export": "Export",
-
-  "morph.advancement.unlock_biomass.title": "A Mutation Complication",
-  "morph.advancement.unlock_biomass.description": "Rapid cellular death combined with rapid cellular regeneration increases the risk for random mutations.\n\nUnlocks the ability to absorb Biomass.",
 
   "morph.trait.traitFallNegate.name": "Fall Negation",
   "morph.trait.traitFallNegate.desc": "Negates fall damage.",

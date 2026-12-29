@@ -42,7 +42,7 @@ public class DamageSourceImmunityTrait extends Trait<DamageSourceImmunityTrait>
     @SubscribeEvent
     public void onLivingAttack(LivingAttackEvent event)
     {
-        if(lastStrength == 1F && event.getEntityLiving() == player && event.getSource().damageType.equals(damageType))
+        if(lastStrength == 1F && event.getEntity() == player && event.getSource().type().msgId().equals(damageType))
         {
             event.setCanceled(true);
         }

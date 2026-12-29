@@ -8,8 +8,8 @@ import me.ichun.mods.morph.api.event.MorphLoadResourceEvent;
 import me.ichun.mods.morph.api.mob.nbt.NbtModifier;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.resource.ResourceHandler;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.nbt.CompoundNBT;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraftforge.common.MinecraftForge;
 import org.apache.commons.io.FileUtils;
 
@@ -221,9 +221,18 @@ public class NbtHandler
         }
     }
 
-    public static void removeEmptyCompoundTags(CompoundNBT tag)
+    public static void removeEmptyCompoundTags(CompoundTag tag)
     {
-        tag.tagMap.entrySet().removeIf(e -> e.getValue() instanceof CompoundNBT && ((CompoundNBT)e.getValue()).tagMap.isEmpty());
-        tag.tagMap.entrySet().stream().filter(e -> e.getValue() instanceof CompoundNBT).forEach(e -> removeEmptyCompoundTags((CompoundNBT)e.getValue()));
+        for(String key : new HashSet<>(tag.getAllKeys()))
+        {
+            if(tag.get(key) instanceof CompoundTag child)
+            {
+                removeEmptyCompoundTags(child);
+                if(child.isEmpty())
+                {
+                    tag.remove(key);
+                }
+            }
+        }
     }
 }

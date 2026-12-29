@@ -1,6 +1,6 @@
 package me.ichun.mods.morph.api.mob.trait;
 
-import net.minecraft.util.math.vector.Vector3d;
+import net.minecraft.world.phys.Vec3;
 
 public class SinkTrait extends Trait<SinkTrait>
 {
@@ -16,19 +16,19 @@ public class SinkTrait extends Trait<SinkTrait>
     {
         if(player.isInWater())
         {
-            Vector3d motion = player.getMotion();
-            if(player.collidedHorizontally)
+            Vec3 motion = player.getDeltaMovement();
+            if(player.horizontalCollision)
             {
-                player.setMotion(motion.x, 0.07D * strength, motion.z);
+                player.setDeltaMovement(motion.x, 0.07D * strength, motion.z);
             }
-            else if(motion.y > -0.07D && !player.abilities.isFlying)
+            else if(motion.y > -0.07D && !player.getAbilities().flying)
             {
-                player.setMotion(motion.add(0D, -0.07D * strength, 0D));
+                player.setDeltaMovement(motion.add(0D, -0.07D * strength, 0D));
             }
         }
-        else if(isInWater && !player.abilities.isFlying)
+        else if(isInWater && !player.getAbilities().flying)
         {
-            player.setMotion(player.getMotion().add(0D, 0.32D * strength, 0D));
+            player.setDeltaMovement(player.getDeltaMovement().add(0D, 0.32D * strength, 0D));
         }
         isInWater = player.isInWater();
     }

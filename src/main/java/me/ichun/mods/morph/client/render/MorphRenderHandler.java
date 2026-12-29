@@ -1,40 +1,38 @@
 package me.ichun.mods.morph.client.render;
 
-import com.google.common.collect.Lists;
-import com.mojang.blaze3d.matrix.MatrixStack;
-import com.mojang.blaze3d.vertex.IVertexBuilder;
-import me.ichun.mods.ichunutil.client.model.util.ModelHelper;
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.mojang.blaze3d.vertex.VertexConsumer;
 import me.ichun.mods.ichunutil.client.render.RenderHelper;
-import me.ichun.mods.ichunutil.common.entity.util.EntityHelper;
-import me.ichun.mods.ichunutil.common.module.tabula.project.Project;
+import me.ichun.mods.ichunutil.common.entity.EntityHelper;
 import me.ichun.mods.morph.api.morph.MorphInfo;
 import me.ichun.mods.morph.api.morph.MorphState;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.morph.MorphHandler;
 import me.ichun.mods.morph.common.morph.MorphInfoImpl;
+import me.ichun.mods.morph.common.util.MorphMath;
+import me.ichun.mods.morph.mixin.EntityRendererAccessorMixin;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.entity.player.AbstractClientPlayerEntity;
-import net.minecraft.client.network.play.NetworkPlayerInfo;
-import net.minecraft.client.renderer.IRenderTypeBuffer;
+import net.minecraft.client.player.AbstractClientPlayer;
+import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.client.renderer.entity.EntityRenderer;
-import net.minecraft.client.renderer.entity.LivingRenderer;
-import net.minecraft.client.renderer.entity.PlayerRenderer;
-import net.minecraft.client.renderer.model.ModelRenderer;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.entity.MobEntity;
-import net.minecraft.entity.boss.dragon.EnderDragonEntity;
-import net.minecraft.entity.player.PlayerEntity;
-import net.minecraft.network.play.server.SPlayerListItemPacket;
-import net.minecraft.util.math.MathHelper;
-import net.minecraft.util.math.vector.Vector3f;
-import net.minecraft.util.text.StringTextComponent;
-import net.minecraft.world.GameType;
+import net.minecraft.client.renderer.entity.LivingEntityRenderer;
+import net.minecraft.client.renderer.entity.player.PlayerRenderer;
+import net.minecraft.client.model.geom.ModelPart;
+import com.mojang.blaze3d.vertex.VertexConsumer;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.boss.enderdragon.EnderDragon;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.util.Mth;
+import org.joml.Matrix3f;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
 
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.UUID;
 
@@ -44,15 +42,14 @@ public class MorphRenderHandler
     private static float playerShadowSize = -1F;
     private static boolean changedShadowSize = false;
 
-    public static ModelRendererCapture currentCapture = null; //Are we capturing ModelRenderer renders?
+    public static ModelRendererCapture currentCapture = null; //Are we capturing ModelPart renders?
 
     public static boolean isRenderingMorph = false;
     public static boolean denyRenderNameplate = false;
 
-    //TODO add stats eg total morphs/total biomass/biomass lost etc
     //TODO config that forces nameplate rendering when morphed
     //TODO test the nameplate for named mods, maybe add a config to rename the mob
-    public static void renderMorphInfo(PlayerEntity player, MorphInfoImpl info, MatrixStack stack, IRenderTypeBuffer buffer, int light, float partialTick)
+    public static void renderMorphInfo(Player player, MorphInfoImpl info, PoseStack stack, MultiBufferSource buffer, int light, float partialTick)
     {
         isRenderingMorph = true;
 
@@ -64,122 +61,72 @@ public class MorphRenderHandler
             float transitionProgress = info.getTransitionProgressSine(partialTick);
             if(transitionProgress <= 0F)
             {
-                LivingEntity entInstance = info.prevState.getEntityInstance(player.world, player);
-                UUID morphUniqueId = entInstance.getUniqueID();
-                entInstance.setUniqueId(player.getUniqueID());
+                LivingEntity entInstance = info.prevState.getEntityInstance(player.level(), player);
+                UUID morphUniqueId = entInstance.getUUID();
+                entInstance.setUUID(player.getUUID());
                 MorphState.syncEntityWithPlayer(entInstance, player);
                 renderLiving(info.prevState, entInstance, stack, buffer, light, partialTick);
-                entInstance.setUniqueId(morphUniqueId);
-                skinProg = EntityHelper.sineifyProgress(morphProgress / 0.125F);
+                entInstance.setUUID(morphUniqueId);
+                skinProg = MorphMath.sineifyProgress(morphProgress / 0.125F);
             }
             else if(transitionProgress >= 1F)
             {
-                LivingEntity entInstance = info.nextState.getEntityInstance(player.world, player);
-                UUID morphUniqueId = entInstance.getUniqueID();
-                entInstance.setUniqueId(player.getUniqueID());
+                LivingEntity entInstance = info.nextState.getEntityInstance(player.level(), player);
+                UUID morphUniqueId = entInstance.getUUID();
+                entInstance.setUUID(player.getUUID());
                 MorphState.syncEntityWithPlayer(entInstance, player);
                 renderLiving(info.nextState, entInstance, stack, buffer, light, partialTick);
-                entInstance.setUniqueId(morphUniqueId);
-                skinProg = 1F - EntityHelper.sineifyProgress((morphProgress - 0.875F) / 0.125F);
+                entInstance.setUUID(morphUniqueId);
+                skinProg = 1F - MorphMath.sineifyProgress((morphProgress - 0.875F) / 0.125F);
             }
 
-            int overlay = LivingRenderer.getPackedOverlay(player, 0.0F); //player usually default to 0.0F;
+            int overlay = OverlayTexture.NO_OVERLAY;
             renderTransitionState(player, info, stack, buffer, light, overlay, partialTick, transitionProgress, skinProg);
         }
         else //has completed morph
         {
-            LivingEntity entInstance = info.nextState.getEntityInstance(player.world, player);
-            UUID morphUniqueId = entInstance.getUniqueID();
-            entInstance.setUniqueId(player.getUniqueID());
+            LivingEntity entInstance = info.nextState.getEntityInstance(player.level(), player);
+            UUID morphUniqueId = entInstance.getUUID();
+            entInstance.setUUID(player.getUUID());
             MorphState.syncEntityWithPlayer(entInstance, player);
-            entInstance.setUniqueId(morphUniqueId);
+            entInstance.setUUID(morphUniqueId);
             renderLiving(info.nextState, entInstance, stack, buffer, light, partialTick);
         }
 
         isRenderingMorph = false;
     }
 
-    private static void renderLiving(MorphState state, LivingEntity living, MatrixStack stack, IRenderTypeBuffer buffer, int light, float partialTick) //also captures the shadow size
+    private static void renderLiving(MorphState state, LivingEntity living, PoseStack stack, MultiBufferSource buffer, int light, float partialTick) //also captures the shadow size
     {
-        renderLiving(state, living, stack, buffer, light, partialTick, false);
-    }
-
-    private static void renderLiving(MorphState state, LivingEntity living, MatrixStack stack, IRenderTypeBuffer buffer, int light, float partialTick, boolean forceDuringInvisibility) //also captures the shadow size
-    {
-        EntityRenderer<? super LivingEntity> livingRenderer = Minecraft.getInstance().getRenderManager().getRenderer(living);
+        EntityRenderer<? super LivingEntity> livingRenderer = Minecraft.getInstance().getEntityRenderDispatcher().getRenderer(living);
         if(livingRenderer != null)
         {
-            renderLiving(livingRenderer, living, stack, buffer, light, partialTick, forceDuringInvisibility);
-            if (living instanceof MobEntity && living.isChild()) //Checked in EntityRendererManager
+            renderLiving(livingRenderer, living, stack, buffer, light, partialTick);
+            if (living instanceof Mob && living.isBaby()) //Checked in EntityRenderDispatcher
             {
-                state.renderedShadowSize = livingRenderer.shadowSize * 0.5F;
+                state.renderedShadowSize = getShadowRadius(livingRenderer) * 0.5F;
             }
             else
             {
-                state.renderedShadowSize = livingRenderer.shadowSize;
+                state.renderedShadowSize = getShadowRadius(livingRenderer);
             }
         }
     }
 
-    public static void renderLiving(EntityRenderer<? super LivingEntity> renderer, LivingEntity living, MatrixStack stack, IRenderTypeBuffer buffer, int light, float partialTick, boolean forceDuringInvisibility)
-    {
-        boolean isInvisible = living.isInvisible();
-        if(forceDuringInvisibility && isInvisible)
-        {
-            living.setInvisible(false);
-        }
-        renderLiving(renderer, living, stack, buffer, light, partialTick);
-        if(forceDuringInvisibility && isInvisible)
-        {
-            living.setInvisible(true);
-        }
-    }
-
-    public static void renderLiving(EntityRenderer<? super LivingEntity> renderer, LivingEntity living, MatrixStack stack, IRenderTypeBuffer buffer, int light, float partialTick)
+    public static void renderLiving(EntityRenderer<? super LivingEntity> renderer, LivingEntity living, PoseStack stack, MultiBufferSource buffer, int light, float partialTick)
     {
         Minecraft mc = Minecraft.getInstance();
-        if(living instanceof AbstractClientPlayerEntity)
+        float yaw = Mth.rotLerp(partialTick, living.yRotO, living.getYRot());
+        stack.pushPose();
+        if(living instanceof EnderDragon)
         {
-            AbstractClientPlayerEntity player = (AbstractClientPlayerEntity)living;
-            if(mc.getConnection().getPlayerInfo(player.getGameProfile().getId()) == null) //we have to assign a NetworkPlayerInfo for the player skin to render.
-            {
-                //Silly Mojang and their privates
-                SPlayerListItemPacket spoof = new SPlayerListItemPacket()
-                {
-                    @Override
-                    public List<AddPlayerData> getEntries()
-                    {
-                        return Lists.newArrayList(new AddPlayerData(player.getGameProfile(), -100, GameType.ADVENTURE, new StringTextComponent(player.getGameProfile().getName())));
-                    }
-                };
-
-                NetworkPlayerInfo info = new NetworkPlayerInfo(spoof.getEntries().get(0));
-
-                mc.getConnection().playerInfoMap.put(player.getGameProfile().getId(), info);
-            }
-        }
-
-        float yaw = MathHelper.lerp(partialTick, living.prevRotationYaw, living.rotationYaw);
-        stack.push();
-        if(living instanceof EnderDragonEntity)
-        {
-            stack.rotate(Vector3f.YP.rotationDegrees(180F));
+            stack.mulPose(new org.joml.Quaternionf().rotationY((float)Math.PI));
         }
         renderer.render(living, yaw, partialTick, stack, buffer, light);
-        stack.pop();
-
-        if(living instanceof AbstractClientPlayerEntity)
-        {
-            AbstractClientPlayerEntity player = (AbstractClientPlayerEntity)living;
-            NetworkPlayerInfo playerInfo = mc.getConnection().getPlayerInfo(player.getGameProfile().getId());
-            if(playerInfo != null && playerInfo.getResponseTime() == -100 && playerInfo.getGameType() == GameType.ADVENTURE) //we've spoofed, remove it now
-            {
-                mc.getConnection().playerInfoMap.remove(player.getGameProfile().getId());
-            }
-        }
+        stack.popPose();
     }
 
-    public static void renderTransitionState(PlayerEntity player, MorphInfoImpl info, MatrixStack stack, IRenderTypeBuffer buffer, int light, int overlay, float partialTick, float transitionProgress, float skinAlpha)
+    public static void renderTransitionState(Player player, MorphInfoImpl info, PoseStack stack, MultiBufferSource buffer, int light, int overlay, float partialTick, float transitionProgress, float skinAlpha)
     {
         if(info.transitionState == null)
         {
@@ -193,13 +140,13 @@ public class MorphRenderHandler
     {
         if(playerShadowSize == -1F)
         {
-            playerShadowSize = renderer.shadowSize;
+            playerShadowSize = getShadowRadius(renderer);
         }
 
         if(changedShadowSize)
         {
             changedShadowSize = false;
-            renderer.shadowSize = playerShadowSize;
+            setShadowRadius(renderer, playerShadowSize);
         }
     }
 
@@ -211,14 +158,24 @@ public class MorphRenderHandler
             float prevSize = info.prevState.renderedShadowSize;
             float nextSize = info.nextState.renderedShadowSize;
 
-            renderer.shadowSize = prevSize + (nextSize - prevSize) * info.getTransitionProgressSine(partialTick);
+            setShadowRadius(renderer, prevSize + (nextSize - prevSize) * info.getTransitionProgressSine(partialTick));
         }
         else
         {
-            renderer.shadowSize = info.nextState.renderedShadowSize;
+            setShadowRadius(renderer, info.nextState.renderedShadowSize);
         }
 
         changedShadowSize = true;
+    }
+
+    private static float getShadowRadius(EntityRenderer<?> renderer)
+    {
+        return ((EntityRendererAccessorMixin)(Object)renderer).morph$getShadowRadius();
+    }
+
+    private static void setShadowRadius(EntityRenderer<?> renderer, float radius)
+    {
+        ((EntityRendererAccessorMixin)(Object)renderer).morph$setShadowRadius(radius);
     }
 
     public static class MorphTransitionState
@@ -226,218 +183,339 @@ public class MorphRenderHandler
         protected ModelRendererCapture prevModel;
         protected ModelRendererCapture nextModel;
 
-        public void renderTransitionState(PlayerEntity player, MorphInfo info, MatrixStack stack, IRenderTypeBuffer buffer, int light, int overlay, float partialTick, float transitionProgress, float skinAlpha)
+        public void renderTransitionState(Player player, MorphInfo info, PoseStack stack, MultiBufferSource buffer, int light, int overlay, float partialTick, float transitionProgress, float skinAlpha)
         {
-            if(transitionProgress <= 0F)
-            {
-                if(prevModel == null)
-                {
-                    currentCapture = prevModel = new ModelRendererCapture();
-                }
-                else
-                {
-                    currentCapture = prevModel;
-                    currentCapture.infos.clear();
-                }
+            denyRenderNameplate = transitionProgress > 0F && transitionProgress < 1F;
 
-                LivingEntity livingInstance = info.prevState.getEntityInstance(player.world, player);
+            currentCapture = prevModel = new ModelRendererCapture();
+            renderLiving(info.prevState, info.prevState.getEntityInstance(player.level(), player), stack, buffer, light, partialTick);
 
-                renderLiving(info.prevState, livingInstance, stack, buffer, light, partialTick, Morph.configServer.biomassSkinWhilstInvisible);
+            currentCapture = nextModel = new ModelRendererCapture();
+            renderLiving(info.nextState, info.nextState.getEntityInstance(player.level(), player), stack, buffer, light, partialTick);
 
-                currentCapture = null; //reset before we do anything else
+            currentCapture = null;
+            denyRenderNameplate = false;
 
-                prevModel.render(null, buffer, light, overlay, skinAlpha);
-            }
-            else if(transitionProgress >= 1F)
-            {
-                if(nextModel == null)
-                {
-                    currentCapture = nextModel = new ModelRendererCapture();
-                }
-                else
-                {
-                    currentCapture = nextModel;
-                    currentCapture.infos.clear();
-                }
-
-                LivingEntity livingInstance = info.nextState.getEntityInstance(player.world, player);
-
-                renderLiving(info.nextState, livingInstance, stack, buffer, light, partialTick, Morph.configServer.biomassSkinWhilstInvisible);
-
-                currentCapture = null; //reset before we do anything else
-
-                nextModel.render(null, buffer, light, overlay, skinAlpha);
-            }
-            else
-            {
-                denyRenderNameplate = true;
-                if(prevModel == null)
-                {
-                    currentCapture = prevModel = new ModelRendererCapture();
-                }
-                else
-                {
-                    currentCapture = prevModel;
-                    currentCapture.infos.clear();
-                }
-
-                LivingEntity prevLivingInstance = info.prevState.getEntityInstance(player.world, player);
-
-                renderLiving(info.prevState, prevLivingInstance, stack, buffer, light, partialTick, Morph.configServer.biomassSkinWhilstInvisible);
-
-                if(nextModel == null)
-                {
-                    currentCapture = nextModel = new ModelRendererCapture();
-                }
-                else
-                {
-                    currentCapture = nextModel;
-                    currentCapture.infos.clear();
-                }
-
-                LivingEntity nextLivingInstance = info.nextState.getEntityInstance(player.world, player);
-
-                renderLiving(info.nextState, nextLivingInstance, stack, buffer, light, partialTick, Morph.configServer.biomassSkinWhilstInvisible);
-
-                currentCapture = null; //reset before we do anything else
-                denyRenderNameplate = false;
-
-                stack.push();
-                stack.translate(0F, prevLivingInstance.getHeight() / 2F, 0F);
-                MatrixStack.Entry prevMid = stack.getLast();
-                stack.pop();
-
-                stack.push();
-                stack.translate(0F, nextLivingInstance.getHeight() / 2F, 0F);
-                MatrixStack.Entry nextMid = stack.getLast();
-                stack.pop();
-
-                ModelRendererCapture transitionCapture = new ModelRendererCapture();
-                transitionCapture.infos = prevModel.combineTowards(prevMid, nextMid, nextModel, transitionProgress);
-
-                transitionCapture.render(null, buffer, light, overlay, skinAlpha);
-            }
+            ModelRendererCapture.renderInterpolated(prevModel, nextModel, stack, buffer, light, overlay, transitionProgress, skinAlpha);
         }
     }
 
     public static class ModelRendererCapture
     {
-        private final HashMap<ModelRenderer, CaptureInfo.ModelPart> modelToPart = new HashMap<>();
-
         public ArrayList<CaptureInfo> infos = new ArrayList<>();
 
-        public void capture(ModelRenderer renderer, MatrixStack stack)
+        public void capture(ModelPart.Cube cube, PoseStack.Pose pose)
         {
-            if(modelToPart.containsKey(renderer))
+            PoseStack.Pose poseCopy = new PoseStack().last();
+            poseCopy.pose().set(pose.pose());
+            poseCopy.normal().set(pose.normal());
+            ArrayList<CapturedVertex> localVertices = new ArrayList<>();
+            ModelRendererCapture previousCapture = currentCapture;
+            currentCapture = null;
+            try
             {
-                infos.add(new CaptureInfo(stack.getLast(), modelToPart.get(renderer)));
+                cube.compile(new PoseStack().last(), new CapturingVertexConsumer(localVertices), 0, 0, 1F, 1F, 1F, 1F);
             }
-            else
+            finally
             {
-                Project.Part part = ModelHelper.createPartFor(renderer, false);
-                part.rotPX = part.rotPY = part.rotPZ = part.rotAX = part.rotAY = part.rotAZ = 0F;
-                part.children.clear();
-                CaptureInfo.ModelPart modelPart = new CaptureInfo.ModelPart(part);
-                infos.add(new CaptureInfo(stack.getLast(), modelPart));
-                modelToPart.put(renderer, modelPart);
+                currentCapture = previousCapture;
+            }
+            infos.add(new CaptureInfo(poseCopy, cube, localVertices));
+        }
 
-                for(Project.Part.Box box : part.boxes) //to prevent z-fighting
+        public void render(PoseStack stack, MultiBufferSource buffer, int light, int overlay, float skinAlpha)
+        {
+            VertexConsumer vertexBuilder = buffer.getBuffer(RenderType.entityTranslucent(MorphHandler.INSTANCE.getMorphSkinTexture()));
+            for(CaptureInfo info : infos)
+            {
+                info.createAndRender(stack, vertexBuilder, light, overlay, skinAlpha);
+            }
+        }
+
+        public static void renderInterpolated(ModelRendererCapture previous, ModelRendererCapture next, PoseStack stack, MultiBufferSource buffer, int light, int overlay, float progress, float alpha)
+        {
+            VertexConsumer output = buffer.getBuffer(RenderType.entityTranslucent(MorphHandler.INSTANCE.getMorphSkinTexture()));
+            int count = Math.max(previous.infos.size(), next.infos.size());
+            if(previous.infos.isEmpty() || next.infos.isEmpty())
+            {
+                ModelRendererCapture present = previous.infos.isEmpty() ? next : previous;
+                boolean collapsing = next.infos.isEmpty();
+                renderCollapsed(present, output, progress, collapsing, alpha, light, overlay);
+                return;
+            }
+
+            for(int i = 0; i < count; i++)
+            {
+                CaptureInfo previousInfo = i < previous.infos.size() ? previous.infos.get(i) : null;
+                CaptureInfo nextInfo = i < next.infos.size() ? next.infos.get(i) : null;
+                CaptureInfo fromInfo = previousInfo != null ? previousInfo : getNearestInfo(previous.infos, i);
+                CaptureInfo toInfo = nextInfo != null ? nextInfo : getNearestInfo(next.infos, i);
+                ArrayList<CapturedVertex> previousVertices = captureVertices(fromInfo, light, overlay);
+                ArrayList<CapturedVertex> nextVertices = captureVertices(toInfo, light, overlay);
+
+                float partAlpha = alpha;
+                if(previousInfo == null)
                 {
-                    box.expandX += 0.002F;
-                    box.expandY += 0.002F;
-                    box.expandZ += 0.002F;
+                    partAlpha *= progress;
+                }
+                else if(nextInfo == null)
+                {
+                    partAlpha *= 1F - progress;
+                }
+
+                if(previousVertices.size() != nextVertices.size())
+                {
+                    float previousAlpha = alpha * (1F - progress);
+                    float nextAlpha = alpha * progress;
+                    renderVertices(previousVertices, output, previousAlpha, overlay, light);
+                    renderVertices(nextVertices, output, nextAlpha, overlay, light);
+                    continue;
+                }
+
+                renderInterpolatedVertices(previousVertices, nextVertices, output, partAlpha, progress, overlay, light);
+            }
+        }
+
+        private static void renderCollapsed(ModelRendererCapture capture, VertexConsumer output, float progress, boolean collapsing, float alpha, int light, int overlay)
+        {
+            float scale = collapsing ? 1F - progress : progress;
+            float transitionOffset = collapsing ? progress : 1F - progress;
+            int modelHeight = 0;
+            for(CaptureInfo info : capture.infos)
+            {
+                modelHeight = Math.max(modelHeight, (int)Math.abs(info.cube.maxY - info.cube.minY));
+            }
+            float offsetY = 12F - Math.round(modelHeight * scale) - 18F * transitionOffset;
+            for(CaptureInfo info : capture.infos)
+            {
+                ArrayList<CapturedVertex> vertices = info.localVertices;
+                if(vertices.isEmpty())
+                {
+                    continue;
+                }
+
+                Vector3f offset = new Vector3f(0F, offsetY * ModelPart.DEFAULT_SCALE, 0F);
+                Matrix4f pose = info.pose.pose();
+                pose.transformDirection(offset);
+                Matrix3f normalPose = info.pose.normal();
+                float middleX = (info.cube.minX + info.cube.maxX) * 0.5F;
+                float middleY = (info.cube.minY + info.cube.maxY) * 0.5F;
+                float middleZ = (info.cube.minZ + info.cube.maxZ) * 0.5F;
+                float sizeX = Math.round((int)Math.abs(info.cube.maxX - info.cube.minX) * scale);
+                float sizeY = Math.round((int)Math.abs(info.cube.maxY - info.cube.minY) * scale);
+                float sizeZ = Math.round((int)Math.abs(info.cube.maxZ - info.cube.minZ) * scale);
+                float minX = info.cube.minX * scale;
+                float minY = info.cube.minY * scale;
+                float minZ = info.cube.minZ * scale;
+                Vector3f local = new Vector3f();
+                Vector3f transformed = new Vector3f();
+                Vector3f normal = new Vector3f();
+                for(CapturedVertex vertex : vertices)
+                {
+                    local.set((float)vertex.x, (float)vertex.y, (float)vertex.z);
+                    float localX = getCollapsedCoordinate(local.x * 16F, middleX, minX, sizeX);
+                    float localY = getCollapsedCoordinate(local.y * 16F, middleY, minY, sizeY);
+                    float localZ = getCollapsedCoordinate(local.z * 16F, middleZ, minZ, sizeZ);
+                    transformed.set(localX * ModelPart.DEFAULT_SCALE, localY * ModelPart.DEFAULT_SCALE, localZ * ModelPart.DEFAULT_SCALE);
+                    pose.transformPosition(transformed);
+                    normal.set(vertex.normalX, vertex.normalY, vertex.normalZ);
+                    normalPose.transform(normal);
+                    output.vertex(transformed.x + offset.x, transformed.y + offset.y, transformed.z + offset.z)
+                            .color(vertex.red, vertex.green, vertex.blue, vertex.alpha * alpha)
+                            .uv(vertex.u, vertex.v)
+                            .overlayCoords(overlay)
+                            .uv2(light)
+                            .normal(normal.x, normal.y, normal.z)
+                            .endVertex();
                 }
             }
         }
 
-        public ArrayList<CaptureInfo> combineTowards(MatrixStack.Entry prevMid, MatrixStack.Entry nextMid, ModelRendererCapture other, float transitionProgress)
+        private static float getCollapsedCoordinate(float coordinate, float middle, float minimum, float size)
         {
-            ArrayList<CaptureInfo> prevInfo = infos;
-            ArrayList<CaptureInfo> nextInfo = other.infos;
-
-            //Fill with empty parts first
-            while(prevInfo.size() < nextInfo.size())
-            {
-                Project.Part part = new Project.Part(null, 0);
-                part.boxes.clear();
-                prevInfo.add(new CaptureInfo(prevMid, new CaptureInfo.ModelPart(part)));
-            }
-
-            while(nextInfo.size() < prevInfo.size())
-            {
-                Project.Part part = new Project.Part(null, 0);
-                part.boxes.clear();
-                nextInfo.add(new CaptureInfo(nextMid, new CaptureInfo.ModelPart(part)));
-            }
-
-            ArrayList<CaptureInfo> transitionInfos = new ArrayList<>();
-
-            //sync up the box count
-            for(int i = 0; i < prevInfo.size(); i++)
-            {
-                Project.Part oldPart = prevInfo.get(i).modelPart.part;
-                Project.Part newPart = nextInfo.get(i).modelPart.part;
-
-                ModelHelper.matchBoxesCount(oldPart, newPart);
-                ModelHelper.matchBoxesCount(newPart, oldPart);
-
-                transitionInfos.add(new CaptureInfo(RenderHelper.createInterimStackEntry(prevInfo.get(i).e, nextInfo.get(i).e, transitionProgress), new CaptureInfo.ModelPart(ModelHelper.createInterimPart(oldPart, newPart, transitionProgress))));
-            }
-
-            return transitionInfos;
+            return coordinate > middle ? minimum + size : minimum;
         }
 
-        public void render(MatrixStack stack, IRenderTypeBuffer buffer, int light, int overlay, float skinAlpha)
+        private static CaptureInfo getNearestInfo(ArrayList<CaptureInfo> infos, int index)
         {
-            render(stack, buffer.getBuffer(RenderType.getEntityTranslucent(MorphHandler.INSTANCE.getMorphSkinTexture())), light, overlay, skinAlpha);
+            return infos.isEmpty() ? null : infos.get(Math.min(index, infos.size() - 1));
         }
 
-        public void render(MatrixStack stack, IVertexBuilder vertexBuilder, int light, int overlay, float skinAlpha)
+        private static void renderInterpolatedVertices(ArrayList<CapturedVertex> previous, ArrayList<CapturedVertex> next, VertexConsumer output, float alpha, float progress, int overlay, int light)
         {
-            MatrixStack newStack = stack != null ? stack : new MatrixStack();
-            for(CaptureInfo info : infos)
+            for(int vertexIndex = 0; vertexIndex < previous.size(); vertexIndex++)
             {
-                newStack.push();
-                MatrixStack.Entry entLast = newStack.getLast();
-                MatrixStack.Entry correctorLast = info.e;
-
-                entLast.getMatrix().mul(correctorLast.getMatrix());
-                entLast.getNormal().mul(correctorLast.getNormal());
-
-                info.createAndRender(newStack, vertexBuilder, light, overlay, 1F, 1F, 1F, skinAlpha);
-                newStack.pop();
+                CapturedVertex from = previous.get(vertexIndex);
+                CapturedVertex to = next.get(vertexIndex);
+                float normalX = lerp(from.normalX, to.normalX, progress);
+                float normalY = lerp(from.normalY, to.normalY, progress);
+                float normalZ = lerp(from.normalZ, to.normalZ, progress);
+                float normalLength = (float)Math.sqrt(normalX * normalX + normalY * normalY + normalZ * normalZ);
+                if(normalLength > 0F)
+                {
+                    normalX /= normalLength;
+                    normalY /= normalLength;
+                    normalZ /= normalLength;
+                }
+                output.vertex(lerp(from.x, to.x, progress), lerp(from.y, to.y, progress), lerp(from.z, to.z, progress))
+                        .color(lerp(from.red, to.red, progress), lerp(from.green, to.green, progress), lerp(from.blue, to.blue, progress), alpha * lerp(from.alpha, to.alpha, progress))
+                        .uv(lerp(from.u, to.u, progress), lerp(from.v, to.v, progress))
+                        .overlayCoords(overlay)
+                        .uv2(light)
+                        .normal(normalX, normalY, normalZ)
+                        .endVertex();
             }
+        }
+
+        private static ArrayList<CapturedVertex> captureVertices(CaptureInfo info, int light, int overlay)
+        {
+            ArrayList<CapturedVertex> vertices = new ArrayList<>();
+            if(info != null)
+            {
+                info.cube.compile(info.pose, new CapturingVertexConsumer(vertices), light, overlay, 1F, 1F, 1F, 1F);
+            }
+            return vertices;
+        }
+
+        private static void renderVertices(ArrayList<CapturedVertex> vertices, VertexConsumer output, float alpha, int overlay, int light)
+        {
+            for(CapturedVertex vertex : vertices)
+            {
+                output.vertex(vertex.x, vertex.y, vertex.z)
+                        .color(vertex.red, vertex.green, vertex.blue, vertex.alpha * alpha)
+                        .uv(vertex.u, vertex.v)
+                        .overlayCoords(overlay)
+                        .uv2(light)
+                        .normal(vertex.normalX, vertex.normalY, vertex.normalZ)
+                        .endVertex();
+            }
+        }
+
+        private static float lerp(float from, float to, float progress)
+        {
+            return from + (to - from) * progress;
+        }
+
+        private static double lerp(double from, double to, float progress)
+        {
+            return from + (to - from) * progress;
         }
 
         public static class CaptureInfo
         {
-            public final MatrixStack.Entry e;
-            public final ModelPart modelPart;
+            public final PoseStack.Pose pose;
+            public final ModelPart.Cube cube;
+            private final ArrayList<CapturedVertex> localVertices;
 
-            public CaptureInfo(MatrixStack.Entry e, ModelPart modelPart) {
-                this.e = e;
-                this.modelPart = modelPart;
+            public CaptureInfo(PoseStack.Pose pose, ModelPart.Cube cube, ArrayList<CapturedVertex> localVertices) {
+                this.pose = pose;
+                this.cube = cube;
+                this.localVertices = localVertices;
             }
 
-            public void createAndRender(MatrixStack stack, IVertexBuilder buffer, int light, int overlay, float red, float green, float blue, float alpha)
+            public void createAndRender(PoseStack stack, VertexConsumer buffer, int light, int overlay, float alpha)
             {
-                if(this.modelPart.model == null)
+                PoseStack.Pose finalPose = new PoseStack().last();
+                if(stack != null)
                 {
-                    this.modelPart.model = ModelHelper.createModelRenderer(this.modelPart.part);
+                    finalPose.pose().set(stack.last().pose());
+                    finalPose.normal().set(stack.last().normal());
                 }
+                finalPose.pose().mul(pose.pose());
+                finalPose.normal().mul(pose.normal());
+                cube.compile(finalPose, buffer, light, overlay, 1F, 1F, 1F, alpha);
+            }
+        }
 
-                this.modelPart.model.render(stack, buffer, light, overlay, red, green, blue, alpha);
+        private static class CapturedVertex
+        {
+            private double x;
+            private double y;
+            private double z;
+            private float red;
+            private float green;
+            private float blue;
+            private float alpha;
+            private float u;
+            private float v;
+            private float normalX;
+            private float normalY;
+            private float normalZ;
+        }
+
+        private static class CapturingVertexConsumer implements VertexConsumer
+        {
+            private final ArrayList<CapturedVertex> vertices;
+            private CapturedVertex current;
+
+            private CapturingVertexConsumer(ArrayList<CapturedVertex> vertices)
+            {
+                this.vertices = vertices;
             }
 
-            private static class ModelPart
+            @Override
+            public VertexConsumer vertex(double x, double y, double z)
             {
-                public final Project.Part part;
-                public ModelRenderer model;
+                current = new CapturedVertex();
+                current.x = x;
+                current.y = y;
+                current.z = z;
+                return this;
+            }
 
-                private ModelPart(Project.Part part)
-                {
-                    this.part = part;
-                }
+            @Override
+            public VertexConsumer color(int red, int green, int blue, int alpha)
+            {
+                current.red = red / 255F;
+                current.green = green / 255F;
+                current.blue = blue / 255F;
+                current.alpha = alpha / 255F;
+                return this;
+            }
+
+            @Override
+            public VertexConsumer uv(float u, float v)
+            {
+                current.u = u;
+                current.v = v;
+                return this;
+            }
+
+            @Override
+            public VertexConsumer overlayCoords(int u, int v)
+            {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer uv2(int u, int v)
+            {
+                return this;
+            }
+
+            @Override
+            public VertexConsumer normal(float x, float y, float z)
+            {
+                current.normalX = x;
+                current.normalY = y;
+                current.normalZ = z;
+                return this;
+            }
+
+            @Override
+            public void endVertex()
+            {
+                vertices.add(current);
+            }
+
+            @Override
+            public void defaultColor(int red, int green, int blue, int alpha)
+            {
+            }
+
+            @Override
+            public void unsetDefaultColor()
+            {
             }
         }
     }

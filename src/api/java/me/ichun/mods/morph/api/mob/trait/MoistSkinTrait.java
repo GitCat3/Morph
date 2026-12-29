@@ -1,10 +1,10 @@
 package me.ichun.mods.morph.api.mob.trait;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.util.DamageSource;
+import net.minecraftforge.client.gui.overlay.VanillaGuiOverlay;
 import net.minecraftforge.api.distmarker.Dist;
 import net.minecraftforge.api.distmarker.OnlyIn;
-import net.minecraftforge.client.event.RenderGameOverlayEvent;
+import net.minecraftforge.client.event.RenderGuiOverlayEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
 
 public class MoistSkinTrait extends Trait<MoistSkinTrait>
@@ -38,16 +38,16 @@ public class MoistSkinTrait extends Trait<MoistSkinTrait>
             moistness = maxMoistness;
         }
 
-        if (player.isInWaterRainOrBubbleColumn())
+        if (player.isInWaterRainOrBubble())
         {
             moistness = maxMoistness;
         }
         else
         {
             moistness--;
-            if(!player.world.isRemote && moistness <= 0)
+            if(!player.level().isClientSide && moistness <= 0)
             {
-                player.attackEntityFrom(DamageSource.DRYOUT, 1.0F);
+                player.hurt(player.damageSources().dryOut(), 1.0F);
             }
         }
 
@@ -61,17 +61,17 @@ public class MoistSkinTrait extends Trait<MoistSkinTrait>
 
     @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
-    public void onRenderGameOverlayPre(RenderGameOverlayEvent.Pre event)
+    public void onRenderGameOverlayPre(RenderGuiOverlayEvent.Pre event)
     {
-        if(event.getType() == RenderGameOverlayEvent.ElementType.AIR && Minecraft.getInstance().getRenderViewEntity() == player)
+        if(event.getOverlay().id().equals(VanillaGuiOverlay.AIR_LEVEL.id()) && Minecraft.getInstance().cameraEntity == player)
         {
             int moistToAir = (int)Math.floor((float)moistness / maxMoistness * 300F);
 
-            if(moistToAir < player.getAir()) //if our moistness is lower than the air we have, then we override
+            if(moistToAir < player.getAirSupply()) //if our moistness is lower than the air we have, then we override
             {
-                lastAir =  player.getAir();
+                lastAir = player.getAirSupply();
 
-                player.setAir(moistToAir);
+                player.setAirSupply(moistToAir);
             }
             else
             {
@@ -83,13 +83,13 @@ public class MoistSkinTrait extends Trait<MoistSkinTrait>
 
     @OnlyIn(Dist.CLIENT)
     @SubscribeEvent
-    public void onRenderGameOverlayPost(RenderGameOverlayEvent.Post event)
+    public void onRenderGameOverlayPost(RenderGuiOverlayEvent.Post event)
     {
-        if(event.getType() == RenderGameOverlayEvent.ElementType.AIR && Minecraft.getInstance().getRenderViewEntity() == player)
+        if(event.getOverlay().id().equals(VanillaGuiOverlay.AIR_LEVEL.id()) && Minecraft.getInstance().cameraEntity == player)
         {
             if(lastAir != -1000)
             {
-                player.setAir(lastAir);
+                player.setAirSupply(lastAir);
             }
         }
     }

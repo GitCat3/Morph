@@ -2,21 +2,26 @@
   "required": true,
   "minVersion": "0.8",
   "package": "me.ichun.mods.morph.mixin",
-  "compatibilityLevel": "JAVA_8",
+  "compatibilityLevel": "JAVA_17",
   "refmap": "morph.refmap.json",
   "mixins": [
-    "AbstractHorseEntityInvokerMixin",
+    "AbstractHorseAccessorMixin",
     "EntityInvokerMixin",
+    "EntityRendererAccessorMixin",
     "EntityMixin",
+    "LlamaInvokerMixin",
     "LivingEntityInvokerMixin",
     "LivingEntityMixin",
-    "LlamaEntityInvokerMixin",
     "PlayerEntityMixin"
   ],
   "client": [
-    "ForgeIngameGuiMixin",
-    "ModelRendererMixin",
-    "PlayerRendererMixin"
+    "CameraMixin",
+    "GameRendererMixin",
+    "ModelPartCubeMixin",
+    "ModelPartAccessorMixin",
+    "QuadrupedModelAccessorMixin",
+    "PlayerRendererMixin",
+    "WolfModelAccessorMixin"
   ],
   "injectors": {
     "defaultRequire": 1

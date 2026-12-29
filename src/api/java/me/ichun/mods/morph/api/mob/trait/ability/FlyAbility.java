@@ -20,14 +20,13 @@ public class FlyAbility extends Ability<FlyAbility>
         if(strength == 1F)
         {
             //if ability is active but for some reason flight has been disabled, reenable it.
-            if(!player.abilities.allowFlying)
+            if(!player.getAbilities().mayfly)
             {
-                player.abilities.allowFlying = true;
-
-                player.sendPlayerAbilities();
+                player.getAbilities().mayfly = true;
+                player.onUpdateAbilities();
             }
 
-            if(slowdownInWater != null && slowdownInWater && player.abilities.isFlying && !player.abilities.isCreativeMode && player.areEyesInFluid(FluidTags.WATER))
+            if(slowdownInWater != null && slowdownInWater && player.getAbilities().flying && !player.getAbilities().instabuild && player.isEyeInFluid(FluidTags.WATER))
             {
                 boolean hasSwim = false;
 
@@ -42,7 +41,7 @@ public class FlyAbility extends Ability<FlyAbility>
 
                 if(!hasSwim)
                 {
-                    player.setMotion(player.getMotion().mul(1D + (0.65D - 1D) * strength, 1D + (0.2D - 1D) * strength, 1D + (0.65D - 1D) * strength));
+                    player.setDeltaMovement(player.getDeltaMovement().multiply(1D + (0.65D - 1D) * strength, 1D + (0.2D - 1D) * strength, 1D + (0.65D - 1D) * strength));
                 }
             }
 
@@ -50,12 +49,11 @@ public class FlyAbility extends Ability<FlyAbility>
         }
         else if(lastStrength == 1F) //strength != 1F, but lastStrength == 1F. We're morphing out, disable flight.
         {
-            if(!canPlayerFly() && player.abilities.allowFlying)
+            if(!canPlayerFly() && player.getAbilities().mayfly)
             {
-                player.abilities.allowFlying = false;
-                player.abilities.isFlying = false;
-
-                player.sendPlayerAbilities();
+                player.getAbilities().mayfly = false;
+                player.getAbilities().flying = false;
+                player.onUpdateAbilities();
             }
         }
 

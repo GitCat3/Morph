@@ -10,9 +10,9 @@ public class FloatTrait extends Trait<FloatTrait>
     @Override
     public void tick(float strength)
     {
-        if((player.isInWater() || player.isInLava()) && !player.abilities.isFlying)
+        if((player.isInWater() || player.isInLava()) && !player.getAbilities().flying)
         {
-            player.setMotion(player.getMotion().add(0D, 0.07D * strength, 0D));
+            player.setDeltaMovement(player.getDeltaMovement().add(0D, 0.07D * strength, 0D));
         }
     }
 

@@ -8,9 +8,9 @@ import me.ichun.mods.morph.api.event.MorphLoadResourceEvent;
 import me.ichun.mods.morph.api.mob.MobData;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.resource.ResourceHandler;
-import net.minecraft.entity.EntityType;
-import net.minecraft.entity.LivingEntity;
-import net.minecraft.util.ResourceLocation;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.registries.ForgeRegistries;
 import org.apache.commons.io.FileUtils;
@@ -87,7 +87,7 @@ public class MobDataHandler
 
             try
             {
-                if(ForgeRegistries.ENTITIES.containsKey(rl)) //this entity type is registered, load it up
+                if(ForgeRegistries.ENTITY_TYPES.containsKey(rl)) //this entity type is registered, load it up
                 {
                     MobData mobData = ResourceHandler.GSON.fromJson(json, MobData.class);
                     MOB_DATA.put(rl, mobData);
@@ -129,6 +129,6 @@ public class MobDataHandler
     @Nullable
     public static MobData getMobData(LivingEntity living)
     {
-        return getMobData(living.getType().getRegistryName());
+        return getMobData(net.minecraft.core.registries.BuiltInRegistries.ENTITY_TYPE.getKey(living.getType()));
     }
 }

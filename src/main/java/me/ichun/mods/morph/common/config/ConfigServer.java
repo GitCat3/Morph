@@ -7,11 +7,10 @@ import me.ichun.mods.morph.api.morph.AttributeConfig;
 import me.ichun.mods.morph.common.Morph;
 import me.ichun.mods.morph.common.mode.MorphModeType;
 import me.ichun.mods.morph.common.morph.MorphHandler;
-import net.minecraft.util.ResourceLocation;
-import net.minecraft.util.Util;
-import net.minecraftforge.fml.common.thread.EffectiveSide;
-import net.minecraftforge.fml.config.ModConfig;
-import net.minecraftforge.fml.server.ServerLifecycleHooks;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.Util;
+import net.minecraftforge.fml.loading.FMLEnvironment;
+import net.minecraftforge.server.ServerLifecycleHooks;
 
 import javax.annotation.Nonnull;
 import java.util.ArrayList;
@@ -47,12 +46,6 @@ public class ConfigServer extends ConfigBase
 
     public boolean silentMorphs = false;
 
-    @CategoryDivider(name = "biomass")
-    @Prop(min = 0)
-    public double biomassValue = 0.3D; //how much of the space the entity takes up to actually consider as biomass. Also essentially a configurable ratio
-
-    public boolean biomassBypassAdvancement = false;
-
     @CategoryDivider(name = "gameplay")
     private List<String> disabledMobs = Util.make(new ArrayList<>(), list -> {
         list.add("minecraft:armor_stand");
@@ -60,18 +53,12 @@ public class ConfigServer extends ConfigBase
 
     public MorphModeType morphMode = MorphModeType.CLASSIC;
 
-    public boolean biomassSkinWhilstInvisible = true;
-
     @CategoryDivider(name = "morphMode")
     public boolean commandAllowSelector = false;
 
     public boolean classicUpgradeTraits = false;
 
     @CategoryDivider(name = "playerFilter")
-    public FilterType biomassFilterType = FilterType.DENY;
-
-    public List<String> biomassFilterNames = new ArrayList<>();
-
     public FilterType morphFilterType = FilterType.DENY;
 
     public List<String> morphFilterNames = new ArrayList<>();
@@ -88,7 +75,7 @@ public class ConfigServer extends ConfigBase
     @Override
     public void onConfigLoaded()
     {
-        if(EffectiveSide.get().isClient() && (ServerLifecycleHooks.getCurrentServer() != null && ServerLifecycleHooks.getCurrentServer().isSinglePlayer())) //we're on single player, let's not reload the pool.
+        if(FMLEnvironment.dist.isClient() && (ServerLifecycleHooks.getCurrentServer() != null && ServerLifecycleHooks.getCurrentServer().isSingleplayer())) //we're on single player, let's not reload the pool.
         {
             return;
         }
@@ -162,10 +149,4 @@ public class ConfigServer extends ConfigBase
         return Morph.MOD_NAME;
     }
 
-    @Nonnull
-    @Override
-    public ModConfig.Type getConfigType()
-    {
-        return ModConfig.Type.SERVER;
-    }
 }
