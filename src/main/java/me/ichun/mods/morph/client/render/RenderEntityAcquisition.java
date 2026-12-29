@@ -8,6 +8,7 @@ import me.ichun.mods.morph.common.morph.MorphHandler;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.MultiBufferSource;
 import net.minecraft.client.renderer.RenderType;
+import net.minecraft.client.renderer.culling.Frustum;
 import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
 import net.minecraft.client.renderer.entity.LivingEntityRenderer;
@@ -31,37 +32,43 @@ public class RenderEntityAcquisition extends EntityRenderer<EntityAcquisition>
     @Override
     public void render(EntityAcquisition acquisition, float entityYaw, float partialTicks, PoseStack stack, MultiBufferSource buffer, int light)
     {
-        LivingEntity acquired = acquisition.livingAcquired;
-        if(acquired == null || acquisition.acquiredCapture == null)
-        {
-            return;
-        }
-
         Minecraft minecraft = Minecraft.getInstance();
-        EntityRenderer<? super LivingEntity> renderer = minecraft.getEntityRenderDispatcher().getRenderer(acquired);
-        Vec3 offset = renderer.getRenderOffset(acquired, partialTicks);
-        stack.pushPose();
-        stack.translate(acquired.getX() - acquisition.getX() + offset.x,
-                acquired.getY() - acquisition.getY() + offset.y,
-                acquired.getZ() - acquisition.getZ() + offset.z);
-
-        if(acquisition.age <= 10)
+        LivingEntity acquired = acquisition.livingAcquired;
+        if(acquired != null && acquisition.acquiredCapture != null)
         {
-            acquisition.acquiredCapture.infos.clear();
-            MorphRenderHandler.currentCapture = acquisition.acquiredCapture;
-            try
-            {
-                MorphRenderHandler.renderLiving(renderer, acquired, new PoseStack(), buffer,
-                        minecraft.getEntityRenderDispatcher().getPackedLightCoords(acquired, partialTicks), partialTicks);
-            }
-            finally
-            {
-                MorphRenderHandler.currentCapture = null;
-            }
-        }
+            EntityRenderer<? super LivingEntity> renderer = minecraft.getEntityRenderDispatcher().getRenderer(acquired);
+            Vec3 offset = renderer.getRenderOffset(acquired, partialTicks);
+            double d0 = Mth.lerp(partialTicks, acquired.xOld - acquisition.xOld, acquired.getX() - acquisition.getX()) + offset.x;
+            double d1 = Mth.lerp(partialTicks, acquired.yOld - acquisition.yOld, acquired.getY() - acquisition.getY()) + offset.y;
+            double d2 = Mth.lerp(partialTicks, acquired.zOld - acquisition.zOld, acquired.getZ() - acquisition.getZ()) + offset.z;
 
-        float alpha = Mth.clamp((acquisition.age + partialTicks) / 10.0F, 0.0F, 1.0F);
-        acquisition.acquiredCapture.render(stack, buffer, light, OverlayTexture.NO_OVERLAY, alpha);
+            int acquiredLight = minecraft.getEntityRenderDispatcher().getPackedLightCoords(acquired, partialTicks);
+            if(acquisition.age <= 10)
+            {
+                stack.pushPose();
+                stack.translate(d0, d1, d2);
+                MorphRenderHandler.renderLiving(renderer, acquired, stack, buffer, acquiredLight, partialTicks);
+                stack.popPose();
+
+                acquisition.acquiredCapture.infos.clear();
+                MorphRenderHandler.currentCapture = acquisition.acquiredCapture;
+                try
+                {
+                    MorphRenderHandler.renderLiving(renderer, acquired, new PoseStack(), buffer, acquiredLight, partialTicks);
+                }
+                finally
+                {
+                    MorphRenderHandler.currentCapture = null;
+                }
+                acquisition.maxRequiredTendrils = acquisition.acquiredCapture.infos.size();
+            }
+
+            float alpha = Mth.clamp((acquisition.age + partialTicks) / 10.0F, 0.0F, 1.0F);
+            stack.pushPose();
+            stack.translate(d0, d1, d2);
+            acquisition.acquiredCapture.render(stack, buffer, light, OverlayTexture.NO_OVERLAY, alpha);
+            stack.popPose();
+        }
 
         VertexConsumer tendrilBuffer = buffer.getBuffer(RenderType.entityTranslucent(getTextureLocation(acquisition)));
         int overlay = LivingEntityRenderer.getOverlayCoords(acquisition.livingOrigin, 0.0F);
@@ -73,7 +80,13 @@ public class RenderEntityAcquisition extends EntityRenderer<EntityAcquisition>
                 tendril.renderCapture(acquisition, stack, tendrilBuffer, light, overlay, partialTicks);
             }
         }
-        stack.popPose();
+    }
+
+    @Override
+    public boolean shouldRender(EntityAcquisition entity, Frustum camera, double camX, double camY, double camZ)
+    {
+        entity.syncWithOriginPosition();
+        return super.shouldRender(entity, camera, camX, camY, camZ);
     }
 
     @Override

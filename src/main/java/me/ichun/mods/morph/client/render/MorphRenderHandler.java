@@ -202,6 +202,8 @@ public class MorphRenderHandler
 
     public static class ModelRendererCapture
     {
+        private static final float MODEL_SCALE = 1F / 16F;
+
         public ArrayList<CaptureInfo> infos = new ArrayList<>();
 
         public void capture(ModelPart.Cube cube, PoseStack.Pose pose)
@@ -278,14 +280,16 @@ public class MorphRenderHandler
 
         private static void renderCollapsed(ModelRendererCapture capture, VertexConsumer output, float progress, boolean collapsing, float alpha, int light, int overlay)
         {
-            float scale = collapsing ? 1F - progress : progress;
             float transitionOffset = collapsing ? progress : 1F - progress;
+            float scaleXZ = 1F - (float)Math.sqrt(transitionOffset);
+            float offsetProgress = transitionOffset * transitionOffset * transitionOffset;
+            float scaleY = 1F - offsetProgress;
             int modelHeight = 0;
             for(CaptureInfo info : capture.infos)
             {
                 modelHeight = Math.max(modelHeight, (int)Math.abs(info.cube.maxY - info.cube.minY));
             }
-            float offsetY = 12F - Math.round(modelHeight * scale) - 18F * transitionOffset;
+            float offsetY = 12F - (modelHeight * scaleY) - 18F * offsetProgress;
             for(CaptureInfo info : capture.infos)
             {
                 ArrayList<CapturedVertex> vertices = info.localVertices;
@@ -294,19 +298,19 @@ public class MorphRenderHandler
                     continue;
                 }
 
-                Vector3f offset = new Vector3f(0F, offsetY * ModelPart.DEFAULT_SCALE, 0F);
+                Vector3f offset = new Vector3f(0F, offsetY * MODEL_SCALE, 0F);
                 Matrix4f pose = info.pose.pose();
                 pose.transformDirection(offset);
                 Matrix3f normalPose = info.pose.normal();
                 float middleX = (info.cube.minX + info.cube.maxX) * 0.5F;
                 float middleY = (info.cube.minY + info.cube.maxY) * 0.5F;
                 float middleZ = (info.cube.minZ + info.cube.maxZ) * 0.5F;
-                float sizeX = Math.round((int)Math.abs(info.cube.maxX - info.cube.minX) * scale);
-                float sizeY = Math.round((int)Math.abs(info.cube.maxY - info.cube.minY) * scale);
-                float sizeZ = Math.round((int)Math.abs(info.cube.maxZ - info.cube.minZ) * scale);
-                float minX = info.cube.minX * scale;
-                float minY = info.cube.minY * scale;
-                float minZ = info.cube.minZ * scale;
+                float sizeX = Math.abs(info.cube.maxX - info.cube.minX) * scaleXZ;
+                float sizeY = Math.abs(info.cube.maxY - info.cube.minY) * scaleY;
+                float sizeZ = Math.abs(info.cube.maxZ - info.cube.minZ) * scaleXZ;
+                float minX = middleX - sizeX * 0.5F;
+                float minY = info.cube.minY * scaleY;
+                float minZ = middleZ - sizeZ * 0.5F;
                 Vector3f local = new Vector3f();
                 Vector3f transformed = new Vector3f();
                 Vector3f normal = new Vector3f();
@@ -316,13 +320,13 @@ public class MorphRenderHandler
                     float localX = getCollapsedCoordinate(local.x * 16F, middleX, minX, sizeX);
                     float localY = getCollapsedCoordinate(local.y * 16F, middleY, minY, sizeY);
                     float localZ = getCollapsedCoordinate(local.z * 16F, middleZ, minZ, sizeZ);
-                    transformed.set(localX * ModelPart.DEFAULT_SCALE, localY * ModelPart.DEFAULT_SCALE, localZ * ModelPart.DEFAULT_SCALE);
+                    transformed.set(localX * MODEL_SCALE, localY * MODEL_SCALE, localZ * MODEL_SCALE);
                     pose.transformPosition(transformed);
                     normal.set(vertex.normalX, vertex.normalY, vertex.normalZ);
                     normalPose.transform(normal);
                     output.vertex(transformed.x + offset.x, transformed.y + offset.y, transformed.z + offset.z)
                             .color(vertex.red, vertex.green, vertex.blue, vertex.alpha * alpha)
-                            .uv(vertex.u, vertex.v)
+                            .uv(lerp(vertex.u, 0F, transitionOffset), lerp(vertex.v, 0F, transitionOffset))
                             .overlayCoords(overlay)
                             .uv2(light)
                             .normal(normal.x, normal.y, normal.z)

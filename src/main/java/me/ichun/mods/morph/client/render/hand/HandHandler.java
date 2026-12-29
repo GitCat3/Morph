@@ -75,7 +75,7 @@ public final class HandHandler
 
         float partialTick = minecraft.getFrameTime();
         boolean leftHand = playerRenderer.getModel().rightArm != arm;
-        HandAnchor handAnchor = new HandAnchor(arm.x, arm.y, arm.z);
+        HandAnchor handAnchor = new HandAnchor(arm.x, arm.y, arm.z, arm.yRot, arm.zRot);
         float morphProgress = info.getMorphProgress(partialTick);
         float transitionProgress = getHandTransitionProgress(info, partialTick);
         if(morphProgress < 1F)
@@ -125,7 +125,8 @@ public final class HandHandler
 
     private static void renderFallbackHand(ModelPart playerArm, PoseStack poseStack, MultiBufferSource buffer, int light, ResourceLocation texture)
     {
-        renderParts(List.of(new HandPart(playerArm, null)), poseStack, buffer.getBuffer(RenderType.entityTranslucent(texture)), light, 1F, null);
+        HandAnchor handAnchor = new HandAnchor(playerArm.x, playerArm.y, playerArm.z, playerArm.yRot, playerArm.zRot);
+        renderParts(List.of(new HandPart(playerArm, null)), poseStack, buffer.getBuffer(RenderType.entityTranslucent(texture)), light, 1F, handAnchor);
     }
 
     private static boolean renderStateHand(LivingEntity living, HandAnchor handAnchor, boolean leftHand, boolean includePlayerSleeve, PoseStack poseStack, MultiBufferSource buffer, int light, float partialTick, ResourceLocation texture, float alpha)
@@ -268,7 +269,7 @@ public final class HandHandler
         }
     }
 
-    private record HandAnchor(float x, float y, float z)
+    private record HandAnchor(float x, float y, float z, float yRot, float zRot)
     {
     }
 
@@ -310,13 +311,18 @@ public final class HandHandler
             float y = part.y;
             float z = part.z;
             part.xRot = 0F;
-            part.yRot = 0F;
-            part.zRot = 0F;
             if(handAnchor != null)
             {
                 part.x = handAnchor.x;
                 part.y = handAnchor.y;
                 part.z = handAnchor.z;
+                part.yRot = handAnchor.yRot;
+                part.zRot = handAnchor.zRot;
+            }
+            else
+            {
+                part.yRot = 0F;
+                part.zRot = 0F;
             }
             poseStack.pushPose();
             try

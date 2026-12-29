@@ -482,8 +482,8 @@ public class EntityAcquisition extends Entity
 
             stack.pushPose();
             stack.translate(offset.x, offset.y, offset.z);
-            stack.mulPose(Axis.XP.rotationDegrees(pitch));
             stack.mulPose(Axis.YP.rotationDegrees(-yaw));
+            stack.mulPose(Axis.XP.rotationDegrees(pitch));
             segment.compile(stack.last(), vertexBuilder, light, overlay, 1F, 1F, 1F, alpha);
             stack.popPose();
         }

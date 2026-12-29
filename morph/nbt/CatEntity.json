@@ -1,8 +1,8 @@
 {
-  "forClass": "net.minecraft.entity.passive.CatEntity",
+  "forClass": "net.minecraft.world.entity.animal.Cat",
   "modifiers": [
     {
-      "key": "CatType",
+      "key": "variant",
       "keep": true
     },
     {

@@ -1,0 +1,17 @@
+{
+  "forClass": "net.minecraft.world.entity.animal.goat.Goat",
+  "modifiers": [
+    {
+      "key": "HasLeftHorn",
+      "keep": true
+    },
+    {
+      "key": "HasRightHorn",
+      "keep": true
+    },
+    {
+      "key": "IsScreamingGoat",
+      "keep": true
+    }
+  ]
+}
