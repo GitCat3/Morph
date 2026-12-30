@@ -91,7 +91,7 @@ public class ClassicMode implements MorphMode
             ArrayList<String> upgradedTraits = new ArrayList<>();
             for(Trait<?> trait : mobData.traits)
             {
-                if(trait != null && !Morph.configServer.disabledTraits.contains(trait.type) && (trait.upgradeFor == null || Morph.configServer.classicUpgradeTraits))
+                if(trait != null && !Morph.configServer.disabledTraits.contains(trait.type))
                 {
                     traits.add(trait.copy());
                     if(trait.upgradeFor != null)

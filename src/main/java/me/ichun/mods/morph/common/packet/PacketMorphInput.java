@@ -66,7 +66,7 @@ public class PacketMorphInput extends AbstractPacket
                     }
                     else if(isDelete)
                     {
-                        if(MorphHandler.INSTANCE.getMorphModeName().equals("classic") && morph.removeVariant(variant))
+                        if(!MorphVariant.IDENTIFIER_DEFAULT_PLAYER_STATE.equals(variant.identifier) && MorphHandler.INSTANCE.getMorphModeName().equals("classic") && morph.removeVariant(variant))
                         {
                             MorphHandler.INSTANCE.getSaveData().setDirty();
 

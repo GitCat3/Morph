@@ -38,23 +38,21 @@ public class RenderEntityAcquisition extends EntityRenderer<EntityAcquisition>
         {
             EntityRenderer<? super LivingEntity> renderer = minecraft.getEntityRenderDispatcher().getRenderer(acquired);
             Vec3 offset = renderer.getRenderOffset(acquired, partialTicks);
-            double d0 = Mth.lerp(partialTicks, acquired.xOld - acquisition.xOld, acquired.getX() - acquisition.getX()) + offset.x;
-            double d1 = Mth.lerp(partialTicks, acquired.yOld - acquisition.yOld, acquired.getY() - acquisition.getY()) + offset.y;
-            double d2 = Mth.lerp(partialTicks, acquired.zOld - acquisition.zOld, acquired.getZ() - acquisition.getZ()) + offset.z;
+            double acqX = Mth.lerp(partialTicks, acquisition.xOld, acquisition.getX());
+            double acqY = Mth.lerp(partialTicks, acquisition.yOld, acquisition.getY());
+            double acqZ = Mth.lerp(partialTicks, acquisition.zOld, acquisition.getZ());
+            double d0 = acquired.getX() - acqX + offset.x;
+            double d1 = acquired.getY() - acqY + offset.y;
+            double d2 = acquired.getZ() - acqZ + offset.z;
 
             int acquiredLight = minecraft.getEntityRenderDispatcher().getPackedLightCoords(acquired, partialTicks);
-            if(acquisition.age <= 10)
+            float alpha = Mth.clamp((acquisition.age + partialTicks) / 10.0F, 0.0F, 1.0F);
+            if(acquisition.acquiredCapture.infos.isEmpty())
             {
-                stack.pushPose();
-                stack.translate(d0, d1, d2);
-                MorphRenderHandler.renderLiving(renderer, acquired, stack, buffer, acquiredLight, partialTicks);
-                stack.popPose();
-
-                acquisition.acquiredCapture.infos.clear();
                 MorphRenderHandler.currentCapture = acquisition.acquiredCapture;
                 try
                 {
-                    MorphRenderHandler.renderLiving(renderer, acquired, new PoseStack(), buffer, acquiredLight, partialTicks);
+                    MorphRenderHandler.renderLiving(renderer, acquired, new PoseStack(), buffer, acquiredLight, 0F);
                 }
                 finally
                 {
@@ -63,21 +61,32 @@ public class RenderEntityAcquisition extends EntityRenderer<EntityAcquisition>
                 acquisition.maxRequiredTendrils = acquisition.acquiredCapture.infos.size();
             }
 
-            float alpha = Mth.clamp((acquisition.age + partialTicks) / 10.0F, 0.0F, 1.0F);
+            if(acquisition.age < 10 && alpha < 1.0F)
+            {
+                stack.pushPose();
+                stack.translate(d0, d1, d2);
+                MorphRenderHandler.renderLiving(renderer, acquired, stack, buffer, acquiredLight, 0F);
+                stack.popPose();
+            }
+
             stack.pushPose();
             stack.translate(d0, d1, d2);
-            acquisition.acquiredCapture.render(stack, buffer, light, OverlayTexture.NO_OVERLAY, alpha);
+            acquisition.acquiredCapture.render(stack, buffer, light, OverlayTexture.NO_OVERLAY, alpha, 0.004F);
             stack.popPose();
+
+            if(acquisition.age >= 10)
+            {
+                acquisition.breakApart(new Vec3(d0, d1, d2));
+            }
         }
 
-        VertexConsumer tendrilBuffer = buffer.getBuffer(RenderType.entityTranslucent(getTextureLocation(acquisition)));
-        int overlay = LivingEntityRenderer.getOverlayCoords(acquisition.livingOrigin, 0.0F);
-        for(EntityAcquisition.Tendril tendril : acquisition.tendrils)
+        if(acquisition.brokenApart)
         {
-            if(!tendril.isDone())
+            VertexConsumer pieceBuffer = buffer.getBuffer(RenderType.entityTranslucent(getTextureLocation(acquisition)));
+            int overlay = LivingEntityRenderer.getOverlayCoords(acquisition.livingOrigin, 0.0F);
+            for(EntityAcquisition.FlyingPiece piece : acquisition.pieces)
             {
-                tendril.renderSegments(acquisition, stack, tendrilBuffer, light, overlay, partialTicks);
-                tendril.renderCapture(acquisition, stack, tendrilBuffer, light, overlay, partialTicks);
+                piece.render(acquisition, stack, pieceBuffer, light, overlay, partialTicks);
             }
         }
     }
@@ -85,7 +94,6 @@ public class RenderEntityAcquisition extends EntityRenderer<EntityAcquisition>
     @Override
     public boolean shouldRender(EntityAcquisition entity, Frustum camera, double camX, double camY, double camZ)
     {
-        entity.syncWithOriginPosition();
         return super.shouldRender(entity, camera, camX, camY, camZ);
     }
 

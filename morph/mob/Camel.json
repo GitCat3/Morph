@@ -1,0 +1,12 @@
+{
+  "forEntity": "minecraft:camel",
+  "traits": [
+    {
+      "type": "traitStepHeight",
+      "amount": 1.5
+    },
+    {
+      "type": "abilityRideable"
+    }
+  ]
+}

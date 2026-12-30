@@ -1,0 +1,15 @@
+{
+  "forEntity": "minecraft:warden",
+  "traits": [
+    {
+      "type": "traitHostile"
+    },
+    {
+      "type": "traitImmunityFire"
+    },
+    {
+      "type": "traitStepHeight",
+      "amount": 1.0
+    }
+  ]
+}

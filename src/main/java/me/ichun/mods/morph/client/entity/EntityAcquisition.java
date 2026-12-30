@@ -41,6 +41,8 @@ public class EntityAcquisition extends Entity
     public boolean isMorphAcquisition;
 
     public ArrayList<Tendril> tendrils = new ArrayList<>();
+    public ArrayList<FlyingPiece> pieces = new ArrayList<>();
+    public boolean brokenApart = false;
 
     public int maxRequiredTendrils;
     public int age;
@@ -61,11 +63,6 @@ public class EntityAcquisition extends Entity
         this.isMorphAcquisition = isMorphAcquisition;
 
         syncWithOriginPosition();
-
-        if(isMorphAcquisition)
-        {
-            tendrils.add(new Tendril(null).headTowards(getTargetPos(), false));
-        }
         return this;
     }
 
@@ -93,58 +90,21 @@ public class EntityAcquisition extends Entity
             this.setYRot(livingOrigin.getYRot());
             this.setXRot(livingOrigin.getXRot());
 
-            boolean allDone = !tendrils.isEmpty();
-            boolean anyRetracting = false;
-            boolean anyNonRetracting = false;
-            for(Tendril tendril : tendrils)
+            if(brokenApart)
             {
-                if(!tendril.isDone())
+                boolean allDone = true;
+                for(FlyingPiece piece : pieces)
                 {
-                    allDone = false;
-                    tendril.tick();
-
-                    if(tendril.retract)
+                    if(!piece.isDone())
                     {
-                        anyRetracting = true;
-                    }
-                    else
-                    {
-                        anyNonRetracting = true;
+                        piece.tick();
+                        allDone = false;
                     }
                 }
-                else
+                if(allDone)
                 {
-                    anyRetracting = true;
+                    discard();
                 }
-            }
-
-            if(isMorphAcquisition)
-            {
-                if(tendrils.size() < 5 && age % 2 == 0)
-                {
-                    tendrils.add(new Tendril(null).headTowards(getTargetPos(), false));
-                    allDone = false;//do not remove, we're not done yet
-                }
-                if(anyRetracting && anyNonRetracting)
-                {
-                    for(Tendril tendril : tendrils)
-                    {
-                        tendril.propagateRetractToChild();
-                    }
-                }
-            }
-            else
-            {
-                if(tendrils.size() < maxRequiredTendrils && !acquiredCapture.infos.isEmpty() && age % 3 == 0)
-                {
-                    tendrils.add(new Tendril(null).headTowards(getTargetPos(), true));
-                    allDone = false;//do not remove, we're not done yet
-                }
-            }
-
-            if(allDone)
-            {
-                discard();
             }
         }
     }
@@ -180,6 +140,149 @@ public class EntityAcquisition extends Entity
         setPos(livingOrigin.getX(), livingOrigin.getY() + height, livingOrigin.getZ());
         setYRot(livingOrigin.getYRot());
         setXRot(livingOrigin.getXRot());
+    }
+
+    public void breakApart(Vec3 acquiredOffset)
+    {
+        if(brokenApart || acquiredCapture == null)
+        {
+            return;
+        }
+        brokenApart = true;
+        pieces.clear();
+
+        if(acquiredCapture.infos.isEmpty())
+        {
+            discard();
+            return;
+        }
+
+        double dist = livingOrigin.distanceTo(livingAcquired);
+        for(MorphRenderHandler.ModelRendererCapture.CaptureInfo info : acquiredCapture.infos)
+        {
+            Vector3f localCenter = new Vector3f(
+                    (info.cube.minX + info.cube.maxX) * 0.5F / 16F,
+                    (info.cube.minY + info.cube.maxY) * 0.5F / 16F,
+                    (info.cube.minZ + info.cube.maxZ) * 0.5F / 16F
+            );
+            info.pose.pose().transformPosition(localCenter);
+            Vec3 partCenter = acquiredOffset.add(localCenter.x, localCenter.y, localCenter.z);
+
+            double burstX = (random.nextDouble() - 0.5D) * 0.9D;
+            double burstY = random.nextDouble() * 0.7D + 0.15D;
+            double burstZ = (random.nextDouble() - 0.5D) * 0.9D;
+            Vec3 controlOffset = partCenter.add(burstX, burstY, burstZ);
+
+            int delay = random.nextInt(8);
+            int duration = Math.max(10, (int)(12 + dist * 2.0D) + random.nextInt(8));
+
+            pieces.add(new FlyingPiece(info, localCenter, partCenter, controlOffset, delay, duration,
+                    (float)(random.nextGaussian() * 14D),
+                    (float)(random.nextGaussian() * 14D),
+                    (float)(random.nextGaussian() * 14D)));
+        }
+
+        acquiredCapture = null;
+    }
+
+    public class FlyingPiece
+    {
+        private final MorphRenderHandler.ModelRendererCapture.CaptureInfo info;
+        private final Vector3f localCenter;
+        private final Vec3 startPos;
+        private final Vec3 controlPos;
+        private final int delay;
+        private final int duration;
+        private final float spinX;
+        private final float spinY;
+        private final float spinZ;
+
+        private int elapsed;
+        private float rotX;
+        private float rotY;
+        private float rotZ;
+        private float prevRotX;
+        private float prevRotY;
+        private float prevRotZ;
+
+        public FlyingPiece(MorphRenderHandler.ModelRendererCapture.CaptureInfo info, Vector3f localCenter,
+                           Vec3 startPos, Vec3 controlPos, int delay, int duration,
+                           float spinX, float spinY, float spinZ)
+        {
+            this.info = info;
+            this.localCenter = localCenter;
+            this.startPos = startPos;
+            this.controlPos = controlPos;
+            this.delay = delay;
+            this.duration = duration;
+            this.spinX = spinX;
+            this.spinY = spinY;
+            this.spinZ = spinZ;
+        }
+
+        public void tick()
+        {
+            elapsed++;
+            prevRotX = rotX;
+            prevRotY = rotY;
+            prevRotZ = rotZ;
+            if(elapsed > delay)
+            {
+                rotX += spinX;
+                rotY += spinY;
+                rotZ += spinZ;
+            }
+        }
+
+        public boolean isDone()
+        {
+            return elapsed >= delay + duration;
+        }
+
+        public void render(EntityAcquisition acquisition, PoseStack stack, VertexConsumer vertexBuilder, int light, int overlay, float partialTick)
+        {
+            if(isDone())
+            {
+                return;
+            }
+
+            float rawT = (elapsed - delay + partialTick) / (float)duration;
+            float t = Mth.clamp(rawT, 0F, 1F);
+            // Ease-in so pieces break apart cleanly before accelerating into the player
+            float easedT = t * t * (1.2F - 0.2F * t);
+            float inv = 1F - easedT;
+
+            // Quadratic Bezier from startPos through controlPos to (0, 0, 0) (player center)
+            double x = inv * inv * startPos.x + 2D * inv * easedT * controlPos.x;
+            double y = inv * inv * startPos.y + 2D * inv * easedT * controlPos.y;
+            double z = inv * inv * startPos.z + 2D * inv * easedT * controlPos.z;
+
+            float scale = 1F - t * t * t;
+            float alpha = 1F;
+            Minecraft minecraft = Minecraft.getInstance();
+            if(acquisition.livingOrigin == minecraft.getCameraEntity() && minecraft.options.getCameraType() == CameraType.FIRST_PERSON)
+            {
+                alpha = 1F - Mth.clamp((t - 0.6F) / 0.4F, 0F, 1F);
+            }
+            if(scale <= 0.01F || alpha <= 0.01F)
+            {
+                return;
+            }
+
+            float rx = Mth.lerp(partialTick, prevRotX, rotX);
+            float ry = Mth.lerp(partialTick, prevRotY, rotY);
+            float rz = Mth.lerp(partialTick, prevRotZ, rotZ);
+
+            stack.pushPose();
+            stack.translate(x, y, z);
+            stack.scale(scale, scale, scale);
+            stack.mulPose(Axis.XP.rotationDegrees(rx));
+            stack.mulPose(Axis.YP.rotationDegrees(ry));
+            stack.mulPose(Axis.ZP.rotationDegrees(rz));
+            stack.translate(-localCenter.x, -localCenter.y, -localCenter.z);
+            info.createAndRender(stack, vertexBuilder, light, overlay, alpha);
+            stack.popPose();
+        }
     }
 
     public class Tendril

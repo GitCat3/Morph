@@ -227,10 +227,22 @@ public class MorphRenderHandler
 
         public void render(PoseStack stack, MultiBufferSource buffer, int light, int overlay, float skinAlpha)
         {
+            render(stack, buffer, light, overlay, skinAlpha, 0F);
+        }
+
+        public void render(PoseStack stack, MultiBufferSource buffer, int light, int overlay, float skinAlpha, float expand)
+        {
             VertexConsumer vertexBuilder = buffer.getBuffer(RenderType.entityTranslucent(MorphHandler.INSTANCE.getMorphSkinTexture()));
             for(CaptureInfo info : infos)
             {
-                info.createAndRender(stack, vertexBuilder, light, overlay, skinAlpha);
+                if(expand > 0F)
+                {
+                    info.createAndRenderExpanded(stack, vertexBuilder, light, overlay, skinAlpha, expand);
+                }
+                else
+                {
+                    info.createAndRender(stack, vertexBuilder, light, overlay, skinAlpha);
+                }
             }
         }
 
@@ -428,6 +440,46 @@ public class MorphRenderHandler
                 finalPose.pose().mul(pose.pose());
                 finalPose.normal().mul(pose.normal());
                 cube.compile(finalPose, buffer, light, overlay, 1F, 1F, 1F, alpha);
+            }
+
+            public void createAndRenderExpanded(PoseStack stack, VertexConsumer buffer, int light, int overlay, float alpha, float expand)
+            {
+                PoseStack.Pose finalPose = new PoseStack().last();
+                if(stack != null)
+                {
+                    finalPose.pose().set(stack.last().pose());
+                    finalPose.normal().set(stack.last().normal());
+                }
+                finalPose.pose().mul(pose.pose());
+                finalPose.normal().mul(pose.normal());
+
+                float centerX = (cube.minX + cube.maxX) * 0.5F * MODEL_SCALE;
+                float centerY = (cube.minY + cube.maxY) * 0.5F * MODEL_SCALE;
+                float centerZ = (cube.minZ + cube.maxZ) * 0.5F * MODEL_SCALE;
+                Vector3f pos = new Vector3f();
+                Vector3f normal = new Vector3f();
+                Matrix4f mat = finalPose.pose();
+                Matrix3f normMat = finalPose.normal();
+                for(CapturedVertex v : localVertices)
+                {
+                    float px = (float)v.x;
+                    float py = (float)v.y;
+                    float pz = (float)v.z;
+                    px += px >= centerX ? expand : -expand;
+                    py += py >= centerY ? expand : -expand;
+                    pz += pz >= centerZ ? expand : -expand;
+                    pos.set(px, py, pz);
+                    mat.transformPosition(pos);
+                    normal.set(v.normalX, v.normalY, v.normalZ);
+                    normMat.transform(normal);
+                    buffer.vertex(pos.x, pos.y, pos.z)
+                            .color(v.red, v.green, v.blue, v.alpha * alpha)
+                            .uv(v.u, v.v)
+                            .overlayCoords(overlay)
+                            .uv2(light)
+                            .normal(normal.x, normal.y, normal.z)
+                            .endVertex();
+                }
             }
         }
 

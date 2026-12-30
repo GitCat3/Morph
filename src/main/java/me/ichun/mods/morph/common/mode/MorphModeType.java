@@ -6,7 +6,6 @@ import java.util.function.Supplier;
 
 public enum MorphModeType
 {
-    DEFAULT(DefaultMode::new),
     CLASSIC(ClassicMode::new),
     COMMAND_ONLY(() -> new CommandMode(Morph.configServer.commandAllowSelector)), //Only can acquire/morph via commands
     DISGUISE(DisguiseMode::new);

@@ -47,6 +47,10 @@ public class PacketMorphInfo extends AbstractPacket
     @OnlyIn(Dist.CLIENT)
     public void handleClient()
     {
+        if(Minecraft.getInstance().level == null || nbt == null)
+        {
+            return;
+        }
         Entity entity = Minecraft.getInstance().level.getEntity(entId);
         if(entity instanceof Player && !entity.isRemoved()) // we use capabilities, if the entity is removed, then caps will error
         {

@@ -117,7 +117,15 @@ public class EventHandlerServer
     @SubscribeEvent
     public void onPlayerClone(PlayerEvent.Clone event)
     {
-        MorphHandler.INSTANCE.getMorphInfo(event.getEntity()).read(MorphHandler.INSTANCE.getMorphInfo(event.getOriginal()).write(new CompoundTag()));
+        event.getOriginal().reviveCaps();
+        try
+        {
+            MorphHandler.INSTANCE.getMorphInfo(event.getEntity()).read(MorphHandler.INSTANCE.getMorphInfo(event.getOriginal()).write(new CompoundTag()));
+        }
+        finally
+        {
+            event.getOriginal().invalidateCaps();
+        }
     }
 
     @SubscribeEvent

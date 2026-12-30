@@ -6,6 +6,7 @@ import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
 import net.minecraft.world.level.pathfinder.Path;
+import net.minecraft.core.BlockPos;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.entity.living.LivingChangeTargetEvent;
@@ -90,7 +91,8 @@ public class IntimidateTrait extends Trait<IntimidateTrait>
                 PathfinderMob creature = (PathfinderMob)o;
 
                 //if the creature has no path, or the target path is < distance, make the creature run.
-                if(creature.getNavigation().isDone() || player.distanceToSqr(creature.getNavigation().getTargetPos().getCenter()) < distance * distance)
+                BlockPos targetPos = creature.getNavigation().getTargetPos();
+                if(creature.getNavigation().isDone() || targetPos == null || player.distanceToSqr(targetPos.getCenter()) < distance * distance)
                 {
                     Vec3 vector3d = creature.position().subtract(player.position()).normalize().scale(16.0D).add(creature.position());
 

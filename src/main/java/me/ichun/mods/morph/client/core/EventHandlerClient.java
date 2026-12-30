@@ -130,9 +130,12 @@ public class EventHandlerClient
                 morphs.add(variant);
             }
 
-            hudHandler.updateMorphs();
-
             Collections.sort(morphData.morphs); //sort in order of name.
+
+            if(hudHandler != null)
+            {
+                hudHandler.updateMorphs();
+            }
         }
         else
         {

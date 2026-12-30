@@ -26,8 +26,6 @@
 
   "config.morph.prop.commandAllowSelector.name": "COMMAND_ONLY: Allow Selector",
   "config.morph.prop.commandAllowSelector.desc": "Allows the selector to be used in COMMAND_ONLY mode. This lets the player morph freely from morphs that have been given to them.",
-  "config.morph.prop.classicUpgradeTraits.name": "CLASSIC: Upgrade Traits",
-  "config.morph.prop.classicUpgradeTraits.desc": "Upgrades traits to the highest upgrade available for the morph. This, for example, will convert the bat's flapping flight ability to creative-mode flight ability.",
 
   "config.morph.prop.morphFilterType.name": "Morph - Filter Type",
   "config.morph.prop.morphFilterType.desc": "Toggle between an allow-list or deny-list for morphing.",

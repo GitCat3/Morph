@@ -757,7 +757,7 @@ public class HudHandler
             return;
         }
         int size = Mth.clamp((int)(35F * scale), 1, 60);
-        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, (int)x, (int)y, size, x - 25F, y - 25F, living);
+        InventoryScreen.renderEntityInInventoryFollowsMouse(graphics, (int)x, (int)y, size, -25F, 0F, living);
     }
 
     private Component getMorphName(MorphVariant variant, LivingEntity living)

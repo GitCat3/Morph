@@ -1,0 +1,16 @@
+{
+  "forEntity": "minecraft:frog",
+  "traits": [
+    {
+      "type": "traitSwimmer",
+      "swimMultiplier": 2.0,
+      "landMultiplier": 1.0
+    },
+    {
+      "type": "traitWaterBreather"
+    },
+    {
+      "type": "traitFallNegate"
+    }
+  ]
+}

@@ -3,6 +3,8 @@ package me.ichun.mods.morph.api.mob.nbt;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.Tag;
 
+import java.util.HashSet;
+
 public final class CompoundTagUtils
 {
     private CompoundTagUtils() {}
@@ -21,7 +23,7 @@ public final class CompoundTagUtils
 
     public static void clear(CompoundTag tag)
     {
-        for(String key : tag.getAllKeys())
+        for(String key : new HashSet<>(tag.getAllKeys()))
         {
             tag.remove(key);
         }

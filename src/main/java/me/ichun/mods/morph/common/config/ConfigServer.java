@@ -56,8 +56,6 @@ public class ConfigServer extends ConfigBase
     @CategoryDivider(name = "morphMode")
     public boolean commandAllowSelector = false;
 
-    public boolean classicUpgradeTraits = false;
-
     @CategoryDivider(name = "playerFilter")
     public FilterType morphFilterType = FilterType.DENY;
 
@@ -80,12 +78,7 @@ public class ConfigServer extends ConfigBase
             return;
         }
 
-        MorphModeType morphMode = this.morphMode;
-        if(morphMode == MorphModeType.DEFAULT) //TODO remove this to enable default mode
-        {
-            morphMode = MorphModeType.CLASSIC;
-        }
-        MorphHandler.INSTANCE.setMorphMode(morphMode);
+        MorphHandler.INSTANCE.setMorphMode(this.morphMode);
 
         parseDisabledMobs();
 

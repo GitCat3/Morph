@@ -1,0 +1,9 @@
+{
+  "forEntity": "minecraft:sniffer",
+  "traits": [
+    {
+      "type": "traitStepHeight",
+      "amount": 1.0
+    }
+  ]
+}
